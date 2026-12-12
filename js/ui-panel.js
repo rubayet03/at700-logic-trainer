@@ -242,13 +242,52 @@ export function syncPowerSwitchUI() {
 }
 
 /**
+ * Resets all 8 Data Switches to 0 and syncs their DOM switch states.
+ */
+export function resetDataSwitches() {
+  for (let i = 0; i < 8; i++) {
+    state.dataSwitches[i] = 0;
+    const swEl = document.getElementById(`data-sw-${i}`);
+    if (swEl) {
+      swEl.setAttribute('data-state', '0');
+      swEl.setAttribute('aria-checked', 'false');
+    }
+  }
+}
+
+/**
+ * Populates the toolbar Presets Dropdown from the registered lab presets.
+ */
+export function populatePresetSelect(presets) {
+  const selectEl = document.getElementById('preset-select');
+  if (!selectEl) return;
+  selectEl.innerHTML = '<option value="">Load Lab Preset...</option>';
+  presets.forEach(preset => {
+    const opt = document.createElement('option');
+    opt.value = preset.id;
+    opt.textContent = preset.label;
+    selectEl.appendChild(opt);
+  });
+}
+
+/**
+ * Resets the Presets Dropdown back to the default placeholder option.
+ */
+export function resetPresetSelect() {
+  const selectEl = document.getElementById('preset-select');
+  if (selectEl) {
+    selectEl.value = '';
+  }
+}
+
+/**
  * Binds panel switches, clock controls, toolbar buttons, and history UI states.
  */
 export function bindPanelControls({
   onBeforeProbeToggle,
   onClearWires,
   onResetBoard,
-  onLoadHalfAdder,
+  onLoadPreset,
   onUndo,
   onRedo
 }) {
@@ -370,8 +409,16 @@ export function bindPanelControls({
     redoBtn.disabled = !canRedo;
   });
 
-  // Clear Wires, Reset Board, Preset Half Adder
+  // Clear Wires, Reset Board, Lab Presets Dropdown
   document.getElementById('btn-clear-wires').addEventListener('click', onClearWires);
   document.getElementById('btn-reset-board').addEventListener('click', onResetBoard);
-  document.getElementById('btn-preset-half-adder').addEventListener('click', onLoadHalfAdder);
+  const presetSelect = document.getElementById('preset-select');
+  if (presetSelect) {
+    presetSelect.addEventListener('change', () => {
+      const presetId = presetSelect.value;
+      if (!presetId) return;
+      if (onLoadPreset) onLoadPreset(presetId);
+      presetSelect.blur();
+    });
+  }
 }

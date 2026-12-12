@@ -76,6 +76,17 @@ export const IC_LIBRARY = {
       { type: 'XOR', inputs: [9, 10], output: 8 },
       { type: 'XOR', inputs: [12, 13], output: 11 }
     ]
+  },
+  '74266': {
+    name: '74266',
+    desc: 'Quad 2-Input XNOR Gate',
+    pinoutHint: '74266 XNOR: Pin7=GND, Pin14=+5V | Gates: (1,2->3), (5,6->4), (8,9->10), (12,13->11)',
+    gates: [
+      { type: 'XNOR', inputs: [1, 2], output: 3 },
+      { type: 'XNOR', inputs: [5, 6], output: 4 },
+      { type: 'XNOR', inputs: [8, 9], output: 10 },
+      { type: 'XNOR', inputs: [12, 13], output: 11 }
+    ]
   }
 };
 
@@ -85,6 +96,7 @@ export const GATE_EVALUATORS = {
   AND: (a, b) => ((a & b) ? 1 : 0),
   OR: (a, b) => ((a | b) ? 1 : 0),
   XOR: (a, b) => ((a ^ b) ? 1 : 0),
+  XNOR: (a, b) => ((a ^ b) ? 0 : 1),
   NOT: (a) => (a ? 0 : 1)
 };
 

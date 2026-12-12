@@ -22,14 +22,19 @@ import {
   applyEvaluationTelemetry,
   restartClockTimer,
   syncPowerSwitchUI,
+  resetDataSwitches,
+  populatePresetSelect,
+  resetPresetSelect,
   setStatus
 } from './ui-panel.js';
+import { LAB_PRESETS, getPresetById } from './presets.js';
 
 function performUndo() {
   if (!undo()) return;
   cancelPendingWire();
   clearSelectedWire();
   clearSelectedIc();
+  resetPresetSelect();
   renderPlacedICs();
   renderWires();
   const result = evaluateCircuit();
@@ -43,6 +48,7 @@ function performRedo() {
   cancelPendingWire();
   clearSelectedWire();
   clearSelectedIc();
+  resetPresetSelect();
   renderPlacedICs();
   renderWires();
   const result = evaluateCircuit();
@@ -62,6 +68,7 @@ function clearAllWires() {
   state.wires = [];
   cancelPendingWire();
   clearSelectedWire();
+  resetPresetSelect();
   renderWires();
   const result = evaluateCircuit();
   if (!result.shortCircuit) {
@@ -81,73 +88,87 @@ function resetEntireBoard() {
   cancelPendingWire();
   clearSelectedWire();
   clearSelectedIc();
+  resetPresetSelect();
   renderPlacedICs();
   renderWires();
   evaluateCircuit();
   setStatus('Trainer board reset.');
 }
 
-function loadHalfAdderPreset() {
+function resolveTerminalElement(nodeId, preferredCol, isPowerLead, stripCursors, socketCursors) {
+  const matches = document.querySelectorAll(`[data-node="${nodeId}"]`);
+  if (matches.length === 0) return null;
+
+  if (preferredCol !== null && nodeId.includes('_RAIL_')) {
+    const idx = preferredCol <= 25 ? preferredCol - 1 : preferredCol - 26;
+    return matches[idx] || matches[0];
+  }
+
+  if (nodeId.includes('_STRIP_TOP_')) {
+    // DOM order: [0]=J, [1]=I, [2]=H, [3]=G, [4]=F (F is adjacent to IC pin)
+    if (isPowerLead) return matches[0];
+    const order = [3, 2, 1, 0, 4];
+    const count = stripCursors.get(nodeId) || 0;
+    stripCursors.set(nodeId, count + 1);
+    return matches[order[count % order.length]] || matches[0];
+  }
+
+  if (nodeId.includes('_STRIP_BOT_')) {
+    // DOM order: [0]=E, [1]=D, [2]=C, [3]=B, [4]=A (E is adjacent to IC pin)
+    if (isPowerLead) return matches[4];
+    const order = [1, 2, 3, 4, 0];
+    const count = stripCursors.get(nodeId) || 0;
+    stripCursors.set(nodeId, count + 1);
+    return matches[order[count % order.length]] || matches[0];
+  }
+
+  const count = socketCursors.get(nodeId) || 0;
+  socketCursors.set(nodeId, count + 1);
+  return matches[count % matches.length];
+}
+
+function loadLabPreset(presetId) {
+  const preset = getPresetById(presetId);
+  if (!preset) return;
+
   pushSnapshot();
   cancelPendingWire();
   clearSelectedWire();
   clearSelectedIc();
 
   state.wires = [];
-  state.ics = [
-    { id: 'ic_xor_preset', type: '7486', boardIdx: 0, startCol: 8 },
-    { id: 'ic_and_preset', type: '7408', boardIdx: 0, startCol: 20 }
-  ];
+  state.ics = preset.ics.map(ic => ({ ...ic }));
   state.powerOn = true;
   syncPowerSwitchUI();
+  resetDataSwitches();
 
   renderPlacedICs();
 
-  const connectNodes = (nodeA, nodeB, color) => {
-    const elA = document.querySelector(`[data-node="${nodeA}"]`);
-    const elB = document.querySelector(`[data-node="${nodeB}"]`);
+  const stripCursors = new Map();
+  const socketCursors = new Map();
+
+  preset.wires.forEach(w => {
+    const isPowerLead = (w.color === '#ef4444' || w.color === '#18181b') && w.fromNode.includes('_RAIL_');
+    const elA = resolveTerminalElement(w.fromNode, w.fromCol, isPowerLead, stripCursors, socketCursors);
+    const elB = resolveTerminalElement(w.toNode, w.toCol, isPowerLead, stripCursors, socketCursors);
     if (!elA || !elB) return;
+
     state.wires.push({
       id: generateId('w'),
-      fromNode: nodeA,
-      toNode: nodeB,
+      fromNode: w.fromNode,
+      toNode: w.toNode,
       fromElId: elA.dataset.uid,
       toElId: elB.dataset.uid,
-      color,
-      bend: { dx: 0, dy: 0 }
+      color: w.color,
+      bend: w.bend ? { dx: w.bend.dx, dy: w.bend.dy } : { dx: 0, dy: 0 }
     });
-  };
-
-  // Power rails on Board A Top (+5V and GND)
-  connectNodes('VCC', 'BB0_RAIL_TOP_+_L', '#ef4444');
-  connectNodes('GND', 'BB0_RAIL_TOP_-_L', '#18181b');
-
-  // Power 7486 (Cols 8..14 -> Pin 14 = Col 8 TOP, Pin 7 = Col 14 BOT)
-  connectNodes('BB0_RAIL_TOP_+_L', 'BB0_STRIP_TOP_C8', '#ef4444');
-  connectNodes('BB0_RAIL_TOP_-_L', 'BB0_STRIP_BOT_C14', '#18181b');
-
-  // Power 7408 (Cols 20..26 -> Pin 14 = Col 20 TOP, Pin 7 = Col 26 BOT)
-  connectNodes('BB0_RAIL_TOP_+_L', 'BB0_STRIP_TOP_C20', '#ef4444');
-  connectNodes('BB0_RAIL_TOP_-_L', 'BB0_STRIP_BOT_C26', '#18181b');
-
-  // Data Switch 0 (Input A) -> 7486 Pin 1 (Col 8 BOT) & 7408 Pin 1 (Col 20 BOT)
-  connectNodes('SW_0', 'BB0_STRIP_BOT_C8', '#3b82f6');
-  connectNodes('BB0_STRIP_BOT_C8', 'BB0_STRIP_BOT_C20', '#3b82f6');
-
-  // Data Switch 1 (Input B) -> 7486 Pin 2 (Col 9 BOT) & 7408 Pin 2 (Col 21 BOT)
-  connectNodes('SW_1', 'BB0_STRIP_BOT_C9', '#22c55e');
-  connectNodes('BB0_STRIP_BOT_C9', 'BB0_STRIP_BOT_C21', '#22c55e');
-
-  // Outputs: 7486 Pin 3 (Col 10 BOT -> SUM) to LED 0; 7408 Pin 3 (Col 22 BOT -> CARRY) to LED 1
-  connectNodes('BB0_STRIP_BOT_C10', 'LED_0', '#f97316');
-  connectNodes('BB0_STRIP_BOT_C22', 'LED_1', '#eab308');
+  });
 
   renderWires();
-  evaluateCircuit();
-  setStatus(
-    'Loaded Half Adder (7486 XOR + 7408 AND): Toggle Data Switches 0 & 1 to observe SUM on LED 0 and CARRY on LED 1!',
-    'SUM = SW0 XOR SW1 (LED 0) | CARRY = SW0 AND SW1 (LED 1)'
-  );
+  const result = evaluateCircuit();
+  if (!result.shortCircuit) {
+    setStatus(preset.legend, preset.hint);
+  }
 }
 
 function bindKeyboardShortcuts() {
@@ -204,6 +225,7 @@ window.addEventListener('DOMContentLoaded', () => {
   initDataSwitches();
   initLedDisplay();
   initBreadboards();
+  populatePresetSelect(LAB_PRESETS);
 
   bindTerminalListeners({
     onPlaceSelectedIc: (icType, boardIdx, col) => placeIcAtSlot(icType, boardIdx, col, true)
@@ -220,7 +242,7 @@ window.addEventListener('DOMContentLoaded', () => {
     },
     onClearWires: clearAllWires,
     onResetBoard: resetEntireBoard,
-    onLoadHalfAdder: loadHalfAdderPreset,
+    onLoadPreset: loadLabPreset,
     onUndo: performUndo,
     onRedo: performRedo
   });

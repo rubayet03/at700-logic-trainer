@@ -45,6 +45,7 @@
       <button type="button" data-ic="7408" class="ic-tray-btn" title="Drag onto breadboard (Quad 2-Input AND)">7408 <span class="ic-gate-tag">AND</span></button>
       <button type="button" data-ic="7432" class="ic-tray-btn" title="Drag onto breadboard (Quad 2-Input OR)">7432 <span class="ic-gate-tag">OR</span></button>
       <button type="button" data-ic="7486" class="ic-tray-btn" title="Drag onto breadboard (Quad 2-Input XOR)">7486 <span class="ic-gate-tag">XOR</span></button>
+      <button type="button" data-ic="74266" class="ic-tray-btn" title="Drag onto breadboard (Quad 2-Input XNOR)">74266 <span class="ic-gate-tag">XNOR</span></button>
     </div>
 
     <!-- History, Tools & Presets -->
@@ -56,9 +57,9 @@
       <button type="button" id="btn-probe-mode" class="tool-btn tool-btn-probe" title="Toggle Logic Probe Mode: click any pin or hole to measure voltage &amp; logic state">
         <span>&#9889;</span> Logic Probe: <span id="probe-mode-label">OFF</span>
       </button>
-      <button type="button" id="btn-preset-half-adder" class="tool-btn tool-btn-preset">
-        Preset: Half Adder
-      </button>
+      <select id="preset-select" class="tool-btn tool-btn-preset preset-select" aria-label="Load Lab Preset" title="Load pre-wired DLD Lab Experiment (02–09)">
+        <option value="">Load Lab Preset...</option>
+      </select>
       <button type="button" id="btn-clear-wires" class="tool-btn tool-btn-neutral">
         Clear Wires
       </button>

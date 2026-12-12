@@ -252,6 +252,25 @@ body {
   background: rgba(217, 119, 6, 0.35);
 }
 
+.preset-select {
+  font-family: var(--font-sans);
+  outline: none;
+  max-width: 245px;
+}
+
+.preset-select:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent-amber);
+}
+
+.preset-select option {
+  background: #18181b;
+  color: #f4f4f5;
+}
+
+.preset-select option[value=""] {
+  color: #fcd34d;
+}
+
 .tool-btn-neutral {
   background: #27272a;
   color: #e4e4e7;
