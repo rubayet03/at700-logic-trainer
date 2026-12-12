@@ -23,9 +23,10 @@ export const state = {
   selectedWireColor: '#ef4444',
   pendingSocketEl: null,
   pendingNodeId: null,
+  selectedWireId: null,
 
   // Undoable Circuit Topology
-  wires: [], // { id, fromNode, toNode, fromElId, toElId, color }
+  wires: [], // { id, fromNode, toNode, fromElId, toElId, color, bend: { dx, dy } }
   ics: [],   // { id, type, boardIdx, startCol }
 
   // IC Selection / Probe

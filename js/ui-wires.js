@@ -1,12 +1,75 @@
 /* ============================================================================
- * AT-700 Jumper Wiring, Cubic Bézier SVG Overlay & Wire Deletion
+ * AT-700 Jumper Wiring, Quadratic Bézier SVG Overlay, Selection & Bend Handles
  * ============================================================================ */
 
 import { state, generateId } from './state.js';
-import { pushSnapshot } from './history.js';
+import { pushSnapshot, captureCircuitSnapshot } from './history.js';
 import { evaluateCircuit } from './engine.js';
 import { registerSocketElement, highlightStrip } from './ui-breadboard.js';
 import { setStatus } from './ui-panel.js';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const HIT_ENDPOINT_INSET_PX = 11;
+const BEND_DRAG_THRESHOLD_PX = 3;
+const CURVE_ARC_STEPS = 32;
+
+let ignoreNextBoardClick = false;
+
+function suppressNextDocumentClick() {
+  ignoreNextBoardClick = true;
+  requestAnimationFrame(() => {
+    ignoreNextBoardClick = false;
+  });
+}
+
+/**
+ * Returns true once if a trailing document click immediately following a wire bend
+ * drag should be ignored so the wire remains selected.
+ */
+export function consumeIgnoredBoardClick() {
+  if (!ignoreNextBoardClick) return false;
+  ignoreNextBoardClick = false;
+  return true;
+}
+
+function createSvgEl(tag, attrs = {}) {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    el.setAttribute(k, String(v));
+  }
+  return el;
+}
+
+function syncRoutingLayerState() {
+  const svg = document.getElementById('wire-layer');
+  if (svg) {
+    svg.classList.toggle('is-routing', Boolean(state.pendingSocketEl));
+  }
+}
+
+function syncWireSelectionClasses() {
+  document.querySelectorAll('#wire-layer .wire-group').forEach(g => {
+    g.classList.toggle('is-selected', g.dataset.wireId === state.selectedWireId);
+  });
+}
+
+/**
+ * Selects a jumper wire by ID and updates visual highlight classes.
+ */
+export function selectWire(wireId) {
+  state.selectedWireId = wireId;
+  syncWireSelectionClasses();
+}
+
+/**
+ * Clears the active wire selection. Returns true if a wire was selected.
+ */
+export function clearSelectedWire() {
+  if (!state.selectedWireId) return false;
+  state.selectedWireId = null;
+  syncWireSelectionClasses();
+  return true;
+}
 
 /**
  * Cancels any half-completed wire connection.
@@ -17,6 +80,7 @@ export function cancelPendingWire() {
   state.pendingSocketEl.classList.remove('pending-wire');
   state.pendingSocketEl = null;
   state.pendingNodeId = null;
+  syncRoutingLayerState();
   return true;
 }
 
@@ -27,6 +91,9 @@ export function deleteWire(wireId) {
   if (!state.wires.some(w => w.id === wireId)) return;
   pushSnapshot();
   state.wires = state.wires.filter(w => w.id !== wireId);
+  if (state.selectedWireId === wireId) {
+    state.selectedWireId = null;
+  }
   renderWires();
   const result = evaluateCircuit();
   if (!result.shortCircuit) {
@@ -49,9 +116,11 @@ export function handleTerminalClick(el) {
   }
 
   if (!state.pendingSocketEl) {
+    clearSelectedWire();
     state.pendingSocketEl = el;
     state.pendingNodeId = nodeId;
     el.classList.add('pending-wire');
+    syncRoutingLayerState();
     setStatus(`Wiring from [${el.title || nodeId}] — click destination socket or breadboard hole.`);
     return;
   }
@@ -69,7 +138,8 @@ export function handleTerminalClick(el) {
     toNode: nodeId,
     fromElId: state.pendingSocketEl.dataset.uid,
     toElId: el.dataset.uid,
-    color: state.selectedWireColor
+    color: state.selectedWireColor,
+    bend: { dx: 0, dy: 0 }
   });
 
   cancelPendingWire();
@@ -105,14 +175,108 @@ export function bindTerminalListeners({ onPlaceSelectedIc }) {
   });
 }
 
+function evalQuadPoint(t, x1, y1, cx, cy, x2, y2) {
+  const u = 1 - t;
+  return {
+    x: u * u * x1 + 2 * u * t * cx + t * t * x2,
+    y: u * u * y1 + 2 * u * t * cy + t * t * y2
+  };
+}
+
+function findTAtArcLength(cumLen, targetLen) {
+  const steps = cumLen.length - 1;
+  if (targetLen <= 0) return 0;
+  if (targetLen >= cumLen[steps]) return 1;
+
+  for (let i = 1; i <= steps; i++) {
+    if (cumLen[i] >= targetLen) {
+      const segLen = cumLen[i] - cumLen[i - 1];
+      const frac = segLen > 0 ? (targetLen - cumLen[i - 1]) / segLen : 0;
+      return (i - 1 + frac) / steps;
+    }
+  }
+  return 1;
+}
+
 /**
- * Renders all active jumper wires as cubic Bézier curves in #wire-layer.
+ * Trims a Quadratic Bézier path inward from both endpoints by insetPx so the
+ * invisible hit target never steals clicks from underlying pins or adjacent holes.
+ */
+function computeTrimmedQuadPath(x1, y1, cx, cy, x2, y2, insetPx) {
+  const cumLen = new Array(CURVE_ARC_STEPS + 1);
+  cumLen[0] = 0;
+  let prev = { x: x1, y: y1 };
+
+  for (let i = 1; i <= CURVE_ARC_STEPS; i++) {
+    const pt = evalQuadPoint(i / CURVE_ARC_STEPS, x1, y1, cx, cy, x2, y2);
+    cumLen[i] = cumLen[i - 1] + Math.hypot(pt.x - prev.x, pt.y - prev.y);
+    prev = pt;
+  }
+
+  const totalLen = cumLen[CURVE_ARC_STEPS];
+  if (totalLen <= 6) {
+    return `M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`;
+  }
+
+  const trim = Math.min(insetPx, Math.max(0, (totalLen - 6) / 2));
+  const tStart = findTAtArcLength(cumLen, trim);
+  const tEnd = findTAtArcLength(cumLen, totalLen - trim);
+
+  const pStart = evalQuadPoint(tStart, x1, y1, cx, cy, x2, y2);
+  const pEnd = evalQuadPoint(tEnd, x1, y1, cx, cy, x2, y2);
+
+  // Polar-form blossom b(tStart, tEnd) yields the exact sub-curve control point
+  const u0 = 1 - tStart;
+  const u1 = 1 - tEnd;
+  const qcx = u0 * u1 * x1 + (u0 * tEnd + tStart * u1) * cx + tStart * tEnd * x2;
+  const qcy = u0 * u1 * y1 + (u0 * tEnd + tStart * u1) * cy + tStart * tEnd * y2;
+
+  return `M ${pStart.x} ${pStart.y} Q ${qcx} ${qcy} ${pEnd.x} ${pEnd.y}`;
+}
+
+function computeWireGeometry(x1, y1, x2, y2, bend) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const dist = Math.hypot(dx, dy);
+  const arch = Math.min(55, Math.max(16, dist * 0.22));
+
+  // Slight horizontal bow on nearly-vertical spans keeps the arc legible instead of folding over itself
+  const c0x = (Math.abs(dx) < 8 && Math.abs(dy) > 16)
+    ? (x1 + x2) / 2 + 14
+    : (x1 + x2) / 2;
+  const c0y = (y1 + y2) / 2 - arch * 1.4;
+
+  // Scaling bend by 2 at the control point shifts the t=0.5 curve midpoint 1:1 with the handle
+  const bendDx = bend?.dx || 0;
+  const bendDy = bend?.dy || 0;
+  const cx = c0x + 2 * bendDx;
+  const cy = c0y + 2 * bendDy;
+
+  const visD = `M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`;
+  const hitD = computeTrimmedQuadPath(x1, y1, cx, cy, x2, y2, HIT_ENDPOINT_INSET_PX);
+  const mid = evalQuadPoint(0.5, x1, y1, cx, cy, x2, y2);
+
+  return { visD, hitD, mx: mid.x, my: mid.y };
+}
+
+function applyWireGeometryToDom(geom, hitPath, visPath, handleHit, handleVis) {
+  hitPath.setAttribute('d', geom.hitD);
+  visPath.setAttribute('d', geom.visD);
+  handleHit.setAttribute('cx', geom.mx);
+  handleHit.setAttribute('cy', geom.my);
+  handleVis.setAttribute('cx', geom.mx);
+  handleVis.setAttribute('cy', geom.my);
+}
+
+/**
+ * Renders all active jumper wires as Quadratic Bézier curves in #wire-layer.
  */
 export function renderWires() {
   const svg = document.getElementById('wire-layer');
   const faceplate = document.getElementById('faceplate');
   const fpRect = faceplate.getBoundingClientRect();
   svg.innerHTML = '';
+  syncRoutingLayerState();
 
   state.wires.forEach(w => {
     const elA = document.querySelector(`[data-uid="${w.fromElId}"]`);
@@ -127,50 +291,169 @@ export function renderWires() {
     const x2 = (rB.left + rB.width / 2) - fpRect.left;
     const y2 = (rB.top + rB.height / 2) - fpRect.top;
 
-    const dist = Math.hypot(x2 - x1, y2 - y1);
-    const arch = Math.min(55, Math.max(16, dist * 0.22));
-    const cx1 = x1 + (x2 - x1) * 0.25;
-    const cy1 = Math.min(y1, y2) - arch;
-    const cx2 = x1 + (x2 - x1) * 0.75;
-    const cy2 = Math.min(y1, y2) - arch;
+    const geom = computeWireGeometry(x1, y1, x2, y2, w.bend);
 
-    const d = `M ${x1} ${y1} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${x2} ${y2}`;
+    const g = createSvgEl('g', {
+      class: `wire-group${w.id === state.selectedWireId ? ' is-selected' : ''}`,
+      'data-wire-id': w.id
+    });
 
-    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    const hitPath = createSvgEl('path', {
+      d: geom.hitD,
+      class: 'jumper-wire-hit'
+    });
 
-    const hitPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    hitPath.setAttribute('d', d);
-    hitPath.setAttribute('class', 'jumper-wire-hit');
-    hitPath.addEventListener('click', (e) => {
+    const visPath = createSvgEl('path', {
+      d: geom.visD,
+      stroke: w.color,
+      class: 'jumper-wire-vis'
+    });
+
+    const cap1 = createSvgEl('circle', {
+      cx: x1,
+      cy: y1,
+      r: 3.2,
+      fill: '#e4e4e7',
+      stroke: '#18181b',
+      'stroke-width': 1,
+      class: 'jumper-wire-cap'
+    });
+
+    const cap2 = createSvgEl('circle', {
+      cx: x2,
+      cy: y2,
+      r: 3.2,
+      fill: '#e4e4e7',
+      stroke: '#18181b',
+      'stroke-width': 1,
+      class: 'jumper-wire-cap'
+    });
+
+    const handleWrap = createSvgEl('g', {
+      class: 'wire-bend-handle-wrap'
+    });
+
+    const handleHit = createSvgEl('circle', {
+      cx: geom.mx,
+      cy: geom.my,
+      r: 9,
+      class: 'wire-bend-handle-hit'
+    });
+
+    const handleVis = createSvgEl('circle', {
+      cx: geom.mx,
+      cy: geom.my,
+      r: 5.5,
+      fill: w.color,
+      class: 'wire-bend-handle'
+    });
+
+    handleWrap.appendChild(handleHit);
+    handleWrap.appendChild(handleVis);
+
+    // Right-click anywhere on the wire (path or handle) deletes it immediately
+    g.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
       e.stopPropagation();
       deleteWire(w.id);
     });
 
-    const visPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    visPath.setAttribute('d', d);
-    visPath.setAttribute('stroke', w.color);
-    visPath.setAttribute('class', 'jumper-wire-vis');
+    // Left-click on the wire body selects it
+    hitPath.addEventListener('click', (e) => {
+      e.stopPropagation();
+      selectWire(w.id);
+    });
 
-    const cap1 = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    cap1.setAttribute('cx', x1);
-    cap1.setAttribute('cy', y1);
-    cap1.setAttribute('r', '3.2');
-    cap1.setAttribute('fill', '#e4e4e7');
-    cap1.setAttribute('stroke', '#18181b');
-    cap1.setAttribute('stroke-width', '1');
+    handleWrap.addEventListener('click', (e) => {
+      e.stopPropagation();
+    });
 
-    const cap2 = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    cap2.setAttribute('cx', x2);
-    cap2.setAttribute('cy', y2);
-    cap2.setAttribute('r', '3.2');
-    cap2.setAttribute('fill', '#e4e4e7');
-    cap2.setAttribute('stroke', '#18181b');
-    cap2.setAttribute('stroke-width', '1');
+    handleWrap.addEventListener('dblclick', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const curBend = w.bend || { dx: 0, dy: 0 };
+      if (curBend.dx === 0 && curBend.dy === 0) return;
+
+      pushSnapshot();
+      w.bend = { dx: 0, dy: 0 };
+      const resetGeom = computeWireGeometry(x1, y1, x2, y2, w.bend);
+      applyWireGeometryToDom(resetGeom, hitPath, visPath, handleHit, handleVis);
+      setStatus('Wire bend reset.');
+    });
+
+    let activeDrag = null;
+
+    handleWrap.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      selectWire(w.id);
+      g.classList.add('is-bending');
+      handleWrap.setPointerCapture(e.pointerId);
+
+      activeDrag = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        startBendDx: w.bend?.dx || 0,
+        startBendDy: w.bend?.dy || 0,
+        preDragSnapshot: captureCircuitSnapshot(),
+        movedPastThreshold: false
+      };
+    });
+
+    handleWrap.addEventListener('pointermove', (e) => {
+      if (!activeDrag || e.pointerId !== activeDrag.pointerId) return;
+
+      const deltaX = e.clientX - activeDrag.startX;
+      const deltaY = e.clientY - activeDrag.startY;
+      if (!activeDrag.movedPastThreshold) {
+        if (Math.hypot(deltaX, deltaY) < BEND_DRAG_THRESHOLD_PX) return;
+        activeDrag.movedPastThreshold = true;
+      }
+
+      w.bend = {
+        dx: activeDrag.startBendDx + deltaX,
+        dy: activeDrag.startBendDy + deltaY
+      };
+      const updatedGeom = computeWireGeometry(x1, y1, x2, y2, w.bend);
+      applyWireGeometryToDom(updatedGeom, hitPath, visPath, handleHit, handleVis);
+    });
+
+    handleWrap.addEventListener('pointerup', (e) => {
+      if (!activeDrag || e.pointerId !== activeDrag.pointerId) return;
+      if (handleWrap.hasPointerCapture(e.pointerId)) {
+        handleWrap.releasePointerCapture(e.pointerId);
+      }
+      g.classList.remove('is-bending');
+
+      if (activeDrag.movedPastThreshold) {
+        pushSnapshot(activeDrag.preDragSnapshot);
+        suppressNextDocumentClick();
+        setStatus('Wire bend adjusted.');
+      }
+      activeDrag = null;
+    });
+
+    handleWrap.addEventListener('pointercancel', (e) => {
+      if (!activeDrag || e.pointerId !== activeDrag.pointerId) return;
+      if (handleWrap.hasPointerCapture(e.pointerId)) {
+        handleWrap.releasePointerCapture(e.pointerId);
+      }
+      g.classList.remove('is-bending');
+
+      w.bend = { dx: activeDrag.startBendDx, dy: activeDrag.startBendDy };
+      const restoredGeom = computeWireGeometry(x1, y1, x2, y2, w.bend);
+      applyWireGeometryToDom(restoredGeom, hitPath, visPath, handleHit, handleVis);
+      activeDrag = null;
+    });
 
     g.appendChild(hitPath);
     g.appendChild(visPath);
     g.appendChild(cap1);
     g.appendChild(cap2);
+    g.appendChild(handleWrap);
     svg.appendChild(g);
   });
 }

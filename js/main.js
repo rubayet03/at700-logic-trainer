@@ -6,7 +6,14 @@ import { state, generateId } from './state.js';
 import { pushSnapshot, undo, redo } from './history.js';
 import { evaluateCircuit, onEvaluate } from './engine.js';
 import { initBreadboards, renderPlacedICs } from './ui-breadboard.js';
-import { bindTerminalListeners, cancelPendingWire, renderWires } from './ui-wires.js';
+import {
+  bindTerminalListeners,
+  cancelPendingWire,
+  clearSelectedWire,
+  consumeIgnoredBoardClick,
+  deleteWire,
+  renderWires
+} from './ui-wires.js';
 import { initDragDrop, placeIcAtSlot, clearSelectedIc } from './ui-dragdrop.js';
 import {
   initDataSwitches,
@@ -21,6 +28,7 @@ import {
 function performUndo() {
   if (!undo()) return;
   cancelPendingWire();
+  clearSelectedWire();
   clearSelectedIc();
   renderPlacedICs();
   renderWires();
@@ -33,6 +41,7 @@ function performUndo() {
 function performRedo() {
   if (!redo()) return;
   cancelPendingWire();
+  clearSelectedWire();
   clearSelectedIc();
   renderPlacedICs();
   renderWires();
@@ -45,12 +54,14 @@ function performRedo() {
 function clearAllWires() {
   if (state.wires.length === 0) {
     cancelPendingWire();
+    clearSelectedWire();
     setStatus('No jumper wires to clear.');
     return;
   }
   pushSnapshot();
   state.wires = [];
   cancelPendingWire();
+  clearSelectedWire();
   renderWires();
   const result = evaluateCircuit();
   if (!result.shortCircuit) {
@@ -68,6 +79,7 @@ function resetEntireBoard() {
   state.probedLabel = 'NO NODE';
   document.getElementById('probed-node-tag').textContent = 'NO NODE';
   cancelPendingWire();
+  clearSelectedWire();
   clearSelectedIc();
   renderPlacedICs();
   renderWires();
@@ -78,6 +90,7 @@ function resetEntireBoard() {
 function loadHalfAdderPreset() {
   pushSnapshot();
   cancelPendingWire();
+  clearSelectedWire();
   clearSelectedIc();
 
   state.wires = [];
@@ -100,7 +113,8 @@ function loadHalfAdderPreset() {
       toNode: nodeB,
       fromElId: elA.dataset.uid,
       toElId: elB.dataset.uid,
-      color
+      color,
+      bend: { dx: 0, dy: 0 }
     });
   };
 
@@ -138,6 +152,9 @@ function loadHalfAdderPreset() {
 
 function bindKeyboardShortcuts() {
   document.addEventListener('keydown', (e) => {
+    const tag = e.target && e.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
     const key = e.key.toLowerCase();
 
     if ((e.ctrlKey || e.metaKey) && key === 'z') {
@@ -161,9 +178,20 @@ function bindKeyboardShortcuts() {
       return;
     }
 
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (state.selectedWireId) {
+        e.preventDefault();
+        deleteWire(state.selectedWireId);
+      }
+      return;
+    }
+
     if (e.key === 'Escape') {
       if (cancelPendingWire()) {
         setStatus('Wire cancelled.');
+      }
+      if (clearSelectedWire()) {
+        setStatus('Wire selection cleared.');
       }
       if (clearSelectedIc()) {
         setStatus('IC placement cancelled.');
@@ -187,6 +215,7 @@ window.addEventListener('DOMContentLoaded', () => {
   bindPanelControls({
     onBeforeProbeToggle: () => {
       cancelPendingWire();
+      clearSelectedWire();
       clearSelectedIc();
     },
     onClearWires: clearAllWires,
@@ -197,6 +226,11 @@ window.addEventListener('DOMContentLoaded', () => {
   });
 
   bindKeyboardShortcuts();
+
+  document.addEventListener('click', () => {
+    if (consumeIgnoredBoardClick()) return;
+    clearSelectedWire();
+  });
 
   window.addEventListener('resize', () => {
     renderPlacedICs();
