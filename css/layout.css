@@ -1,0 +1,542 @@
+/* ============================================================================
+ * AT-700 Chassis, Workbench Toolbar, Decks & Responsive Grid
+ * ============================================================================ */
+
+* {
+  box-sizing: border-box;
+  user-select: none;
+}
+
+body {
+  margin: 0;
+  padding: 10px 14px 20px;
+  font-family: var(--font-sans);
+  background: radial-gradient(circle at center, var(--bg-bench-inner) 0%, var(--bg-bench-outer) 100%);
+  color: #f3f4f6;
+  min-height: 100vh;
+  overflow-x: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.text-center {
+  text-align: center;
+}
+
+.w-full {
+  width: 100%;
+}
+
+.mb-xs {
+  margin-bottom: 6px;
+}
+
+.mb-xxs {
+  margin-bottom: 2px;
+}
+
+.mt-xxs {
+  margin-top: 2px;
+}
+
+/* ----------------------------------------------------------------------------
+ * Top Workbench Toolbar
+ * ---------------------------------------------------------------------------- */
+.workbench-toolbar {
+  width: 100%;
+  max-width: 1380px;
+  margin-bottom: 10px;
+  background: rgba(24, 24, 27, 0.95);
+  border: 1px solid rgba(63, 63, 70, 0.8);
+  border-radius: 12px;
+  padding: 9px 12px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.toolbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brand-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent-amber);
+  animation: pulse-dot 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+.brand-title {
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  color: #fcd34d;
+}
+
+.toolbar-hint {
+  display: none;
+  font-size: 12px;
+  color: #a1a1aa;
+  border-left: 1px solid #3f3f46;
+  padding-left: 10px;
+}
+
+.toolbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  background: rgba(9, 9, 11, 0.9);
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid #27272a;
+}
+
+.toolbar-group-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #a1a1aa;
+  margin-right: 4px;
+}
+
+.toolbar-group-label-amber {
+  color: var(--accent-amber);
+}
+
+/* Wire Color Swatches */
+.wire-color-btn {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.wire-color-btn:hover {
+  transform: scale(1.1);
+}
+
+.wire-color-btn.active {
+  box-shadow: 0 0 0 2px #ffffff;
+  transform: scale(1.12);
+}
+
+.wire-btn-red { background: var(--wire-red); }
+.wire-btn-black { background: var(--wire-black); border-color: #71717a; }
+.wire-btn-blue { background: var(--wire-blue); }
+.wire-btn-green { background: var(--wire-green); }
+.wire-btn-orange { background: var(--wire-orange); }
+.wire-btn-white { background: var(--wire-white); }
+.wire-btn-yellow { background: var(--wire-yellow); }
+
+/* 74xx IC Tray */
+.ic-tray-btn {
+  padding: 4px 8px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  background: #27272a;
+  color: #f4f4f5;
+  border: 1px solid #52525b;
+  cursor: grab;
+  transition: background-color 0.12s ease, border-color 0.12s ease, transform 0.12s ease;
+  touch-action: none;
+}
+
+.ic-tray-btn:hover {
+  background: #3f3f46;
+  border-color: #a1a1aa;
+}
+
+.ic-tray-btn:active {
+  cursor: grabbing;
+}
+
+.ic-tray-btn.selected {
+  box-shadow: 0 0 0 2px var(--accent-amber);
+  background: rgba(120, 53, 15, 0.55);
+  border-color: var(--accent-amber);
+}
+
+.ic-gate-tag {
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 400;
+  color: #a1a1aa;
+}
+
+/* Toolbar Actions */
+.toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.history-btn-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tool-btn {
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, opacity 0.12s ease, box-shadow 0.12s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tool-btn-history {
+  background: #27272a;
+  color: #e4e4e7;
+  border: 1px solid #52525b;
+}
+
+.tool-btn-history:hover:not(:disabled) {
+  background: #3f3f46;
+  border-color: #a1a1aa;
+}
+
+.tool-btn-history:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.tool-btn-probe {
+  font-weight: 700;
+  background: #27272a;
+  color: var(--accent-cyan);
+  border: 1px solid rgba(8, 145, 178, 0.65);
+}
+
+.tool-btn-probe:hover {
+  background: #3f3f46;
+}
+
+.tool-btn-probe.active {
+  background: #083344;
+  box-shadow: 0 0 0 2px #22d3ee;
+}
+
+.tool-btn-preset {
+  background: rgba(217, 119, 6, 0.2);
+  color: #fcd34d;
+  border: 1px solid rgba(245, 158, 11, 0.5);
+}
+
+.tool-btn-preset:hover {
+  background: rgba(217, 119, 6, 0.35);
+}
+
+.tool-btn-neutral {
+  background: #27272a;
+  color: #e4e4e7;
+  border: 1px solid #52525b;
+}
+
+.tool-btn-neutral:hover {
+  background: #3f3f46;
+}
+
+.tool-btn-danger {
+  background: rgba(69, 10, 10, 0.75);
+  color: #fecaca;
+  border: 1px solid rgba(185, 28, 28, 0.65);
+}
+
+.tool-btn-danger:hover {
+  background: rgba(127, 29, 29, 0.85);
+}
+
+/* ----------------------------------------------------------------------------
+ * Status Banner
+ * ---------------------------------------------------------------------------- */
+.status-banner {
+  width: 100%;
+  max-width: 1380px;
+  margin-bottom: 8px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: rgba(24, 24, 27, 0.9);
+  border: 1px solid #27272a;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.status-text {
+  color: #d4d4d8;
+}
+
+.status-text.status-fault {
+  color: #fca5a5;
+  font-weight: 600;
+}
+
+.status-highlight {
+  color: #fcd34d;
+  font-weight: 600;
+}
+
+.pinout-hint {
+  font-size: 11px;
+  color: rgba(251, 191, 36, 0.9);
+  display: none;
+  white-space: nowrap;
+}
+
+/* ----------------------------------------------------------------------------
+ * AT-700 Oak Chassis & Matte Charcoal Faceplate
+ * ---------------------------------------------------------------------------- */
+.wood-chassis {
+  width: 100%;
+  max-width: 1380px;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.03) 0px,
+      rgba(255, 255, 255, 0.03) 2px,
+      rgba(0, 0, 0, 0.06) 2px,
+      rgba(0, 0, 0, 0.06) 6px
+    ),
+    linear-gradient(135deg, var(--wood-light) 0%, var(--wood-mid) 45%, var(--wood-dark) 100%);
+  box-shadow:
+    0 25px 60px rgba(0, 0, 0, 0.75),
+    inset 0 2px 3px rgba(255, 230, 190, 0.5),
+    inset 0 -3px 6px rgba(55, 30, 8, 0.8);
+  border-radius: 14px;
+  padding: 14px;
+}
+
+.at700-faceplate {
+  background-color: var(--panel-bg);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 0);
+  background-size: 12px 12px;
+  border: 2px solid var(--panel-border);
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.85);
+  border-radius: 8px;
+  padding: 14px;
+  position: relative;
+}
+
+.faceplate-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  padding: 0 4px;
+}
+
+.header-side {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.header-center {
+  text-align: center;
+}
+
+.lab-main-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  color: var(--silk-gold);
+  text-transform: uppercase;
+}
+
+.ce-badge {
+  border: 1px solid var(--silk-gold);
+  padding: 0 4px;
+  font-size: 11px;
+  margin-left: 4px;
+}
+
+.header-sub-label {
+  display: none;
+}
+
+.faceplate-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+  padding: 0 4px;
+}
+
+.footer-spec {
+  font-size: 9px;
+  color: #71717a;
+}
+
+/* Silkscreen Frames & Typography */
+.silk-box {
+  border: 1.5px solid var(--silk-gold);
+  border-radius: 6px;
+  position: relative;
+  background: rgba(255, 255, 255, 0.01);
+}
+
+.silk-title {
+  color: var(--silk-gold);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-size: 10px;
+  line-height: 1.1;
+}
+
+.silk-title-model {
+  font-size: 12px;
+  letter-spacing: 0.1em;
+}
+
+.silk-label {
+  color: var(--silk-gold);
+  font-weight: 700;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+}
+
+.text-micro {
+  font-size: 8px;
+}
+
+/* Panel Mounting Screws */
+.screw {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #6b7280, #1f2937 75%);
+  border: 1px solid #090a0c;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  position: relative;
+  flex-shrink: 0;
+}
+
+.screw::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 2px;
+  right: 2px;
+  height: 1.5px;
+  background: #111827;
+  transform: translateY(-50%) rotate(-32deg);
+}
+
+/* ----------------------------------------------------------------------------
+ * Deck 12-Column Responsive Grid
+ * ---------------------------------------------------------------------------- */
+.deck-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.deck-upper,
+.deck-center {
+  margin-bottom: 12px;
+}
+
+.deck-center {
+  align-items: stretch;
+}
+
+.deck-col-1,
+.deck-col-2,
+.deck-col-3,
+.deck-col-5,
+.deck-col-9 {
+  grid-column: span 12 / span 12;
+}
+
+.db25-bay {
+  display: none;
+}
+
+@media (min-width: 640px) {
+  .toolbar-hint {
+    display: inline;
+  }
+  .header-sub-label {
+    display: inline;
+  }
+  .deck-upper .deck-col-3:nth-child(2),
+  .deck-upper .deck-col-3:nth-child(3) {
+    grid-column: span 6 / span 6;
+  }
+  .deck-lower .deck-col-2:first-child {
+    grid-column: span 4 / span 4;
+  }
+  .deck-lower .deck-col-3 {
+    grid-column: span 8 / span 8;
+  }
+}
+
+@media (min-width: 768px) {
+  body {
+    padding: 16px;
+  }
+  .at700-faceplate {
+    padding: 16px;
+  }
+  .pinout-hint {
+    display: block;
+  }
+  .deck-center .deck-col-2 {
+    grid-column: span 2 / span 2;
+  }
+  .deck-center .deck-col-9 {
+    grid-column: span 9 / span 9;
+  }
+  .db25-bay {
+    display: flex;
+    grid-column: span 1 / span 1;
+  }
+}
+
+@media (min-width: 1024px) {
+  .deck-upper .deck-col-3,
+  .deck-upper .deck-col-3:nth-child(2),
+  .deck-upper .deck-col-3:nth-child(3) {
+    grid-column: span 3 / span 3;
+  }
+  .deck-lower .deck-col-2,
+  .deck-lower .deck-col-2:first-child {
+    grid-column: span 2 / span 2;
+  }
+  .deck-lower .deck-col-3 {
+    grid-column: span 3 / span 3;
+  }
+  .deck-lower .deck-col-5 {
+    grid-column: span 5 / span 5;
+  }
+}

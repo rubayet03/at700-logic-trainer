@@ -1,0 +1,660 @@
+/* ============================================================================
+ * AT-700 Hardware Modules: Sockets, Switches, LEDs, Probe, DVM & mA Meter
+ * ============================================================================ */
+
+.module-card {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.module-card-compact {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.module-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.module-subtitle {
+  font-size: 9px;
+  color: #a1a1aa;
+}
+
+.module-footer-sockets {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding-top: 6px;
+  border-top: 1px solid rgba(217, 178, 59, 0.3);
+}
+
+.socket-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.socket-pair {
+  display: flex;
+  gap: 4px;
+}
+
+.socket-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Hardware Sockets (Pin Headers / Banana Jacks) */
+.socket {
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+  background: #0d0f10;
+  border: 1.5px solid #9ca3af;
+  box-shadow: inset 0 2px 3px #000, 0 1px 1px rgba(255, 255, 255, 0.15);
+  cursor: crosshair;
+  position: relative;
+  transition: transform 0.08s ease, box-shadow 0.12s ease, border-color 0.12s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.socket::after {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #050505;
+  border: 1px solid #4b5563;
+}
+
+.socket:hover {
+  border-color: #fde047;
+  transform: scale(1.18);
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.8);
+  z-index: 20;
+}
+
+.socket.socket-red { border-color: #ef4444; }
+.socket.socket-black { border-color: #6b7280; }
+.socket.socket-blue { border-color: #3b82f6; }
+
+.socket.pending-wire {
+  border-color: #38bdf8 !important;
+  box-shadow: 0 0 10px #38bdf8 !important;
+  transform: scale(1.22);
+}
+
+/* Metallic Toggle Switch */
+.toggle-switch {
+  width: 22px;
+  height: 34px;
+  background: linear-gradient(180deg, #27272a 0%, #18181b 100%);
+  border: 1.5px solid #71717a;
+  border-radius: 5px;
+  position: relative;
+  cursor: pointer;
+  box-shadow: inset 0 2px 4px #000, 0 2px 4px rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.toggle-nut {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #e4e4e7, #71717a 75%);
+  border: 1px solid #3f3f46;
+  position: relative;
+}
+
+.toggle-bat {
+  position: absolute;
+  left: 50%;
+  width: 6px;
+  height: 16px;
+  margin-left: -3px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #a1a1aa, #f4f4f5 45%, #71717a);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.85);
+  transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.toggle-switch[data-state="1"] .toggle-bat {
+  top: -6px;
+  transform: rotateX(20deg);
+}
+
+.toggle-switch[data-state="0"] .toggle-bat {
+  bottom: -6px;
+  transform: rotateX(-20deg);
+}
+
+/* Pulse & Level Switch Module */
+.pulse-level-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  height: 100%;
+}
+
+.pulse-col {
+  border-right: 1px solid rgba(217, 178, 59, 0.4);
+  padding-right: 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.level-col {
+  padding-left: 4px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.pulse-stack,
+.level-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: auto 0;
+}
+
+.pulse-row,
+.level-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.pulse-sockets,
+.switch-with-labels {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* Red Momentary Pushbutton */
+.pulse-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #f87171, #dc2626 65%, #7f1d1d 100%);
+  border: 2.5px solid #d4d4d8;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.8), inset 0 2px 3px rgba(255, 255, 255, 0.45);
+  cursor: pointer;
+  transition: transform 0.06s ease, box-shadow 0.06s ease;
+}
+
+.pulse-btn:active,
+.pulse-btn.pressed {
+  transform: translateY(2px) scale(0.95);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), inset 0 2px 5px rgba(0, 0, 0, 0.5);
+}
+
+/* Clock & Rotary Knobs */
+.sync-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.clock-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  margin: 4px 0;
+}
+
+.knob-group,
+.clock-step-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.rotary-knob {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, #27272a, #3f3f46, #18181b, #3f3f46, #27272a);
+  border: 2px solid #52525b;
+  box-shadow: 0 4px 7px rgba(0, 0, 0, 0.85), inset 0 1px 2px rgba(255, 255, 255, 0.25);
+  position: relative;
+  cursor: pointer;
+  transform: rotate(-35deg);
+}
+
+.rotary-knob-amp {
+  cursor: default;
+  transform: rotate(30deg);
+}
+
+.rotary-knob::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 50%;
+  width: 2.5px;
+  height: 9px;
+  margin-left: -1.25px;
+  background: #facc15;
+  border-radius: 1px;
+}
+
+.clock-rate-readout {
+  font-size: 10px;
+  color: #fcd34d;
+  font-weight: 700;
+}
+
+.clock-amp-readout {
+  font-size: 10px;
+  color: #a1a1aa;
+}
+
+.step-clk-btn {
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: #27272a;
+  border: 1px solid rgba(217, 178, 59, 0.6);
+  font-size: 10px;
+  font-weight: 700;
+  color: #fcd34d;
+  cursor: pointer;
+}
+
+.step-clk-btn:hover {
+  background: #3f3f46;
+}
+
+/* Diffused Hardware LEDs */
+.led {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid #3f3f46;
+  transition: background-color 0.08s ease, box-shadow 0.08s ease;
+  position: relative;
+}
+
+.led::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2.5px;
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.led-red-off { background: #451010; }
+.led-red-on {
+  background: #ff2a2a;
+  border-color: #fca5a5;
+  box-shadow: 0 0 10px #ef4444, 0 0 20px rgba(239, 68, 68, 0.85);
+}
+
+.led-green-off { background: #0d331c; }
+.led-green-on {
+  background: #22c55e;
+  border-color: #86efac;
+  box-shadow: 0 0 10px #22c55e, 0 0 18px rgba(34, 197, 94, 0.85);
+}
+
+.led-yellow-off { background: #3f320a; }
+.led-yellow-on {
+  background: #facc15;
+  border-color: #fef08a;
+  box-shadow: 0 0 10px #eab308, 0 0 18px rgba(234, 179, 8, 0.85);
+}
+
+/* 3-State Logic Probe & 7-Segment */
+.probe-display-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  margin: 6px 0;
+}
+
+.probe-leds-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.probe-led-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.probe-seg-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.seven-seg-box {
+  background: #0a0a0c;
+  border: 1.5px solid #3f3f46;
+  border-radius: 4px;
+  box-shadow: inset 0 2px 6px #000;
+  padding: 3px 5px;
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+}
+
+.probe-seven-seg {
+  width: 44px;
+  height: 56px;
+}
+
+.seg-svg-probe {
+  width: 32px;
+  height: 48px;
+}
+
+.probe-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 0;
+  border-top: 1px solid rgba(217, 178, 59, 0.3);
+}
+
+.probe-in-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.probed-node-tag {
+  font-size: 9px;
+  color: var(--accent-cyan);
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* DC Power Supply & Short Circuit Box */
+.power-switch-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.short-circuit-box {
+  margin: 6px 0;
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(217, 178, 59, 0.4);
+  border-radius: 4px;
+  padding: 4px 8px;
+}
+
+.sc-leds-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+}
+
+.sc-led-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* 8-Bit Data Switches */
+.data-switches-header {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 8px;
+  font-size: 8px;
+  margin-bottom: 4px;
+}
+
+.data-switches-list {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  margin: auto 0;
+}
+
+.data-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(0, 0, 0, 0.3);
+  padding: 4px 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(217, 178, 59, 0.25);
+}
+
+.data-switch-index {
+  width: 12px;
+}
+
+/* DB-25 Connectors */
+.db25-bay {
+  padding: 6px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.db25-stack {
+  margin: auto 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.db25-shell {
+  width: 36px;
+  height: 112px;
+  border-radius: 4px;
+  background: #a1a1aa;
+  border: 2px solid #52525b;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+}
+
+.db25-pins {
+  width: 24px;
+  height: 80px;
+  border-radius: 2px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+}
+
+.db25-pins-male {
+  background: #27272a;
+  border: 1px solid #71717a;
+}
+
+.db25-pins-male span {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #fcd34d;
+}
+
+.db25-pins-female {
+  background: #0369a1;
+  border: 1px solid #3f3f46;
+}
+
+.db25-pins-female span {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #09090b;
+}
+
+.db25-port-label {
+  font-size: 7px;
+  font-weight: 700;
+  color: #18181b;
+  margin-top: 2px;
+}
+
+/* BNC I/O Jacks */
+.bnc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  margin: auto 0;
+  padding: 4px 0;
+}
+
+.bnc-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.bnc-jack {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #18181b 22%, #71717a 26%, #d4d4d8 48%, #52525b 72%, #27272a 100%);
+  border: 2px solid #a1a1aa;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.85);
+  position: relative;
+}
+
+.bnc-jack::before,
+.bnc-jack::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 4px;
+  height: 6px;
+  background: #e4e4e7;
+  transform: translateY(-50%);
+}
+
+.bnc-jack::before { left: -3px; }
+.bnc-jack::after { right: -3px; }
+
+/* Digital Voltmeter (DVM) */
+.dvm-body-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  margin: 4px 0;
+}
+
+.dvm-digits-box {
+  padding: 6px 8px;
+}
+
+.seg-svg-dvm {
+  width: 24px;
+  height: 40px;
+}
+
+.dvm-sockets-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dvm-socket-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dvm-caption {
+  font-size: 9px;
+  color: #a1a1aa;
+  text-align: center;
+}
+
+/* 8-Bit LED Display */
+.led-display-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
+  margin: auto 0;
+}
+
+.led-display-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(0, 0, 0, 0.35);
+  padding: 6px 4px;
+  border-radius: 4px;
+  border: 1px solid rgba(217, 178, 59, 0.25);
+}
+
+.led-display-cell .led {
+  margin-bottom: 8px;
+}
+
+/* Analog Milliammeter */
+.ma-module {
+  align-items: center;
+}
+
+.ma-readout {
+  font-size: 9px;
+  color: #fcd34d;
+}
+
+.ma-meter-face {
+  width: 112px;
+  height: 64px;
+  background: #f5f5f4;
+  border-radius: 4px;
+  border: 2px solid #52525b;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.35);
+  position: relative;
+  overflow: hidden;
+  margin: 2px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.ma-meter-svg {
+  width: 100%;
+  height: 100%;
+}
+
+#ma-needle {
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}

@@ -1,0 +1,323 @@
+/* ============================================================================
+ * AT-700 Pointer-Based Drag-and-Drop for DIP-14 74xx ICs
+ *   - Tray -> Breadboard placement with 7-column snapping & valid/invalid ghost
+ *   - Breadboard -> Breadboard repositioning (leaves jumper wires intact)
+ *   - Off-board drag, right-click, or x badge removal
+ * ============================================================================ */
+
+import { state, NUM_COLS, IC_SPAN_COLS, generateId } from './state.js';
+import { IC_LIBRARY } from './ic-library.js';
+import { pushSnapshot } from './history.js';
+import { evaluateCircuit } from './engine.js';
+import {
+  getBreadboardSlotFromPoint,
+  getSlotGeometry,
+  isSlotValid,
+  renderPlacedICs,
+  setIcInteractionHooks
+} from './ui-breadboard.js';
+import { cancelPendingWire } from './ui-wires.js';
+import { setStatus } from './ui-panel.js';
+
+const DRAG_THRESHOLD_PX = 4;
+
+let dragSession = null;
+
+export function updateTrayButtonStyles() {
+  document.querySelectorAll('.ic-tray-btn').forEach(btn => {
+    const isSelected = btn.dataset.ic === state.selectedIcToPlace;
+    btn.classList.toggle('selected', isSelected);
+  });
+}
+
+export function clearSelectedIc() {
+  if (!state.selectedIcToPlace) return false;
+  state.selectedIcToPlace = null;
+  updateTrayButtonStyles();
+  return true;
+}
+
+/**
+ * Click-to-place fallback when clicking a tray button without dragging.
+ */
+export function selectIcFromTray(icType) {
+  if (state.selectedIcToPlace === icType) {
+    state.selectedIcToPlace = null;
+    updateTrayButtonStyles();
+    setStatus('IC placement cancelled.');
+    return;
+  }
+  state.selectedIcToPlace = icType;
+  cancelPendingWire();
+  updateTrayButtonStyles();
+  const spec = IC_LIBRARY[icType];
+  setStatus(
+    `Drag ${spec.name} onto Breadboard A or B (or click a column 1-${NUM_COLS - IC_SPAN_COLS + 1} to insert).`,
+    spec.pinoutHint
+  );
+}
+
+/**
+ * Places a new IC at (boardIdx, startCol), clamping click-to-place within bounds.
+ */
+export function placeIcAtSlot(icType, boardIdx, startCol, clampToBounds = true) {
+  const col = clampToBounds
+    ? Math.max(1, Math.min(NUM_COLS - IC_SPAN_COLS + 1, startCol))
+    : startCol;
+
+  if (!isSlotValid(boardIdx, col)) {
+    setStatus('Cannot place IC there — slot overlaps an existing chip or exceeds board bounds.');
+    return false;
+  }
+
+  pushSnapshot();
+  state.ics.push({
+    id: generateId('ic'),
+    type: icType,
+    boardIdx,
+    startCol: col
+  });
+
+  state.selectedIcToPlace = null;
+  updateTrayButtonStyles();
+  renderPlacedICs();
+  const result = evaluateCircuit();
+
+  if (!result.shortCircuit) {
+    const spec = IC_LIBRARY[icType];
+    setStatus(
+      `Inserted ${spec.name} on Board ${boardIdx === 0 ? 'A' : 'B'} (Cols ${col}–${col + 6}). Connect Pin 7 (Col ${col + 6}, Row E) to GND and Pin 14 (Col ${col}, Row F) to +5V.`,
+      spec.pinoutHint
+    );
+  }
+  return true;
+}
+
+/**
+ * Removes an existing IC by ID, recording an undo snapshot first.
+ */
+export function removeIcById(icId) {
+  const existing = state.ics.find(ic => ic.id === icId);
+  if (!existing) return false;
+
+  pushSnapshot();
+  state.ics = state.ics.filter(ic => ic.id !== icId);
+  renderPlacedICs();
+  const result = evaluateCircuit();
+  if (!result.shortCircuit) {
+    setStatus(`Removed ${existing.type} from Board ${existing.boardIdx === 0 ? 'A' : 'B'}.`);
+  }
+  return true;
+}
+
+function createDragGhost(icType, width, height) {
+  const ghost = document.createElement('div');
+  ghost.className = 'dip-drag-ghost';
+  ghost.style.width = `${width}px`;
+  ghost.style.height = `${height}px`;
+  ghost.innerHTML = `
+    <div class="dip-notch" aria-hidden="true"></div>
+    <div class="dip-pin1-dot" aria-hidden="true"></div>
+    <span class="dip-label">${icType}</span>
+    <span class="dip-ghost-badge"></span>
+  `;
+  document.body.appendChild(ghost);
+  return ghost;
+}
+
+function positionGhost(clientX, clientY) {
+  if (!dragSession || !dragSession.ghostEl) return;
+
+  const { ghostEl, mode, ic, defaultWidth, defaultHeight } = dragSession;
+  const badge = ghostEl.querySelector('.dip-ghost-badge');
+  const slot = getBreadboardSlotFromPoint(clientX, clientY);
+
+  dragSession.currentSlot = slot;
+  ghostEl.classList.remove('ghost-valid', 'ghost-invalid', 'ghost-remove');
+
+  if (slot) {
+    const excludeId = mode === 'move' ? ic.id : null;
+    const valid = slot.inBounds && isSlotValid(slot.boardIdx, slot.startCol, excludeId);
+    const geom = getSlotGeometry(slot.boardIdx, slot.startCol);
+
+    if (geom) {
+      ghostEl.style.left = `${geom.viewportLeft}px`;
+      ghostEl.style.top = `${geom.viewportTop}px`;
+      ghostEl.style.width = `${geom.width}px`;
+      ghostEl.style.height = `${geom.height}px`;
+    } else {
+      ghostEl.style.left = `${clientX - defaultWidth / 2}px`;
+      ghostEl.style.top = `${clientY - defaultHeight / 2}px`;
+    }
+
+    if (valid) {
+      ghostEl.classList.add('ghost-valid');
+      badge.textContent = `Board ${slot.boardIdx === 0 ? 'A' : 'B'} • Cols ${slot.startCol}-${slot.startCol + 6}`;
+    } else {
+      ghostEl.classList.add('ghost-invalid');
+      badge.textContent = slot.inBounds ? 'COLLISION' : 'OUT OF BOUNDS';
+    }
+    dragSession.isValidDrop = valid;
+    return;
+  }
+
+  dragSession.isValidDrop = false;
+  ghostEl.style.width = `${defaultWidth}px`;
+  ghostEl.style.height = `${defaultHeight}px`;
+  ghostEl.style.left = `${clientX - defaultWidth / 2}px`;
+  ghostEl.style.top = `${clientY - defaultHeight / 2}px`;
+
+  if (mode === 'move') {
+    ghostEl.classList.add('ghost-remove');
+    badge.textContent = 'RELEASE TO REMOVE';
+  } else {
+    badge.textContent = 'DROP ON TRENCH';
+  }
+}
+
+function handlePointerMove(e) {
+  if (!dragSession) return;
+
+  const dist = Math.hypot(e.clientX - dragSession.startX, e.clientY - dragSession.startY);
+  if (!dragSession.active) {
+    if (dist < DRAG_THRESHOLD_PX) return;
+
+    dragSession.active = true;
+    cancelPendingWire();
+    clearSelectedIc();
+
+    const sampleGeom = getSlotGeometry(0, 1);
+    const w = sampleGeom ? sampleGeom.width : 98;
+    const h = sampleGeom ? sampleGeom.height : 20;
+    dragSession.defaultWidth = w;
+    dragSession.defaultHeight = h;
+    dragSession.ghostEl = createDragGhost(dragSession.icType, w, h);
+
+    if (dragSession.mode === 'move' && dragSession.sourceEl) {
+      dragSession.sourceEl.classList.add('dragging-source');
+    }
+  }
+
+  positionGhost(e.clientX, e.clientY);
+}
+
+function cleanupDragSession() {
+  if (!dragSession) return;
+  if (dragSession.ghostEl) {
+    dragSession.ghostEl.remove();
+  }
+  if (dragSession.sourceEl) {
+    dragSession.sourceEl.classList.remove('dragging-source');
+  }
+  window.removeEventListener('pointermove', handlePointerMove);
+  window.removeEventListener('pointerup', handlePointerUp);
+  window.removeEventListener('pointercancel', handlePointerCancel);
+  dragSession = null;
+}
+
+function handlePointerUp() {
+  if (!dragSession) return;
+
+  const session = dragSession;
+  cleanupDragSession();
+
+  // Click without dragging on tray button toggles click-to-place mode
+  if (!session.active) {
+    if (session.mode === 'place') {
+      selectIcFromTray(session.icType);
+    }
+    return;
+  }
+
+  if (session.mode === 'place') {
+    if (session.currentSlot && session.isValidDrop) {
+      placeIcAtSlot(session.icType, session.currentSlot.boardIdx, session.currentSlot.startCol, false);
+    } else if (session.currentSlot) {
+      setStatus('Cannot drop IC there — slot overlaps an existing chip or extends past board bounds.');
+    } else {
+      setStatus('IC placement cancelled.');
+    }
+    return;
+  }
+
+  if (session.mode === 'move') {
+    if (session.currentSlot) {
+      if (session.isValidDrop) {
+        const { boardIdx, startCol } = session.currentSlot;
+        if (boardIdx !== session.ic.boardIdx || startCol !== session.ic.startCol) {
+          pushSnapshot();
+          session.ic.boardIdx = boardIdx;
+          session.ic.startCol = startCol;
+          renderPlacedICs();
+          const result = evaluateCircuit();
+          if (!result.shortCircuit) {
+            setStatus(
+              `Moved ${session.ic.type} to Board ${boardIdx === 0 ? 'A' : 'B'} (Cols ${startCol}–${startCol + 6}). Jumper wires remain in place.`,
+              IC_LIBRARY[session.ic.type].pinoutHint
+            );
+          }
+        }
+      } else {
+        setStatus('Cannot move IC there — slot overlaps another chip or extends past board bounds.');
+      }
+    } else {
+      // Dragged off breadboard area -> remove IC
+      removeIcById(session.ic.id);
+    }
+  }
+}
+
+function handlePointerCancel() {
+  cleanupDragSession();
+}
+
+function startDragSession(config) {
+  cleanupDragSession();
+  dragSession = {
+    active: false,
+    ghostEl: null,
+    currentSlot: null,
+    isValidDrop: false,
+    defaultWidth: 98,
+    defaultHeight: 20,
+    ...config
+  };
+  window.addEventListener('pointermove', handlePointerMove);
+  window.addEventListener('pointerup', handlePointerUp);
+  window.addEventListener('pointercancel', handlePointerCancel);
+}
+
+/**
+ * Initializes tray-to-board and board-to-board pointer drag-and-drop handlers.
+ */
+export function initDragDrop() {
+  document.querySelectorAll('.ic-tray-btn').forEach(btn => {
+    btn.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      startDragSession({
+        mode: 'place',
+        icType: btn.dataset.ic,
+        startX: e.clientX,
+        startY: e.clientY
+      });
+    });
+  });
+
+  setIcInteractionHooks({
+    onIcPointerDown: (e, ic, chipEl) => {
+      e.preventDefault();
+      startDragSession({
+        mode: 'move',
+        ic,
+        icType: ic.type,
+        sourceEl: chipEl,
+        startX: e.clientX,
+        startY: e.clientY
+      });
+    },
+    onIcRemove: (icId) => {
+      removeIcById(icId);
+    }
+  });
+}

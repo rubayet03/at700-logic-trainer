@@ -1,0 +1,8 @@
+﻿# Ignore all Markdown files except README.md
+*.md
+!README.md
+
+# OS and editor clutter
+.DS_Store
+Thumbs.db
+.vscode/

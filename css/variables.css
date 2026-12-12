@@ -1,0 +1,49 @@
+/* ============================================================================
+ * AT-700 Design Tokens & Color Palette
+ * ============================================================================ */
+
+:root {
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Enclosure & Faceplate */
+  --bg-bench-inner: #26292e;
+  --bg-bench-outer: #121417;
+  --panel-bg: #191b1c;
+  --panel-card: #1f2224;
+  --panel-border: #0d0e0f;
+
+  /* Silkscreen Mustard Gold */
+  --silk-gold: #d9b23b;
+  --silk-gold-dim: #9e8129;
+
+  /* Oak / Beech Bezel */
+  --wood-light: #d19652;
+  --wood-mid: #b57736;
+  --wood-dark: #8f5720;
+
+  /* Breadboard Surface */
+  --bb-well-bg: #27272a;
+  --bb-well-border: #52525b;
+  --bb-body: #f4f2ec;
+  --bb-body-border: #a8a29e;
+  --bb-trench: #dfdcd2;
+  --bb-trench-border: #c7c3b5;
+  --bb-rail-bg: #eae7de;
+  --bb-rail-border: #d6d3c9;
+
+  /* Jumper Wire Palette */
+  --wire-red: #ef4444;
+  --wire-black: #18181b;
+  --wire-blue: #3b82f6;
+  --wire-green: #22c55e;
+  --wire-orange: #f97316;
+  --wire-white: #f8fafc;
+  --wire-yellow: #eab308;
+
+  /* Semantic Feedback */
+  --accent-amber: #fbbf24;
+  --accent-cyan: #67e8f9;
+  --valid-green: #22c55e;
+  --invalid-red: #ef4444;
+}

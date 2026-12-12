@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AT-700 Portable Analog/Digital Laboratory</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%23191b1c'/><rect x='3' y='5' width='10' height='6' rx='1' fill='%23d9b23b'/></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/variables.css" />
+  <link rel="stylesheet" href="css/layout.css" />
+  <link rel="stylesheet" href="css/modules.css" />
+  <link rel="stylesheet" href="css/breadboard.css" />
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+
+  <!-- TOP WORKBENCH TOOLBAR -->
+  <header class="workbench-toolbar" aria-label="Workbench Controls">
+    <div class="toolbar-brand">
+      <div class="brand-dot" aria-hidden="true"></div>
+      <span class="brand-title">AT-700 LAB BENCH</span>
+      <span class="toolbar-hint">Click two sockets/holes to wire &bull; Click wire to delete &bull; Drag 74xx ICs onto trench</span>
+    </div>
+
+    <!-- Wire Colors -->
+    <div class="toolbar-group" role="group" aria-label="Jumper Wire Color">
+      <span class="toolbar-group-label">WIRE:</span>
+      <button type="button" data-color="#ef4444" title="Red (+5V / Signal)" class="wire-color-btn wire-btn-red active" aria-label="Red wire"></button>
+      <button type="button" data-color="#18181b" title="Black (GND)" class="wire-color-btn wire-btn-black" aria-label="Black wire"></button>
+      <button type="button" data-color="#3b82f6" title="Blue" class="wire-color-btn wire-btn-blue" aria-label="Blue wire"></button>
+      <button type="button" data-color="#22c55e" title="Green" class="wire-color-btn wire-btn-green" aria-label="Green wire"></button>
+      <button type="button" data-color="#f97316" title="Orange" class="wire-color-btn wire-btn-orange" aria-label="Orange wire"></button>
+      <button type="button" data-color="#f8fafc" title="White" class="wire-color-btn wire-btn-white" aria-label="White wire"></button>
+      <button type="button" data-color="#eab308" title="Yellow" class="wire-color-btn wire-btn-yellow" aria-label="Yellow wire"></button>
+    </div>
+
+    <!-- 74xx DIP-14 IC Tray -->
+    <div id="ic-tray" class="toolbar-group ic-tray-group" role="group" aria-label="74xx DIP-14 IC Tray">
+      <span class="toolbar-group-label toolbar-group-label-amber">74xx ICs:</span>
+      <button type="button" data-ic="7400" class="ic-tray-btn" title="Drag onto breadboard (Quad 2-Input NAND)">7400 <span class="ic-gate-tag">NAND</span></button>
+      <button type="button" data-ic="7402" class="ic-tray-btn" title="Drag onto breadboard (Quad 2-Input NOR)">7402 <span class="ic-gate-tag">NOR</span></button>
+      <button type="button" data-ic="7404" class="ic-tray-btn" title="Drag onto breadboard (Hex Inverter)">7404 <span class="ic-gate-tag">NOT</span></button>
+      <button type="button" data-ic="7408" class="ic-tray-btn" title="Drag onto breadboard (Quad 2-Input AND)">7408 <span class="ic-gate-tag">AND</span></button>
+      <button type="button" data-ic="7432" class="ic-tray-btn" title="Drag onto breadboard (Quad 2-Input OR)">7432 <span class="ic-gate-tag">OR</span></button>
+      <button type="button" data-ic="7486" class="ic-tray-btn" title="Drag onto breadboard (Quad 2-Input XOR)">7486 <span class="ic-gate-tag">XOR</span></button>
+    </div>
+
+    <!-- History, Tools & Presets -->
+    <div class="toolbar-actions">
+      <div class="history-btn-group" role="group" aria-label="Undo and Redo">
+        <button type="button" id="btn-undo" class="tool-btn tool-btn-history" title="Undo (Ctrl+Z)" disabled>&#8630; Undo</button>
+        <button type="button" id="btn-redo" class="tool-btn tool-btn-history" title="Redo (Ctrl+Y / Ctrl+Shift+Z)" disabled>Redo &#8631;</button>
+      </div>
+      <button type="button" id="btn-probe-mode" class="tool-btn tool-btn-probe" title="Toggle Logic Probe Mode: click any pin or hole to measure voltage &amp; logic state">
+        <span>&#9889;</span> Logic Probe: <span id="probe-mode-label">OFF</span>
+      </button>
+      <button type="button" id="btn-preset-half-adder" class="tool-btn tool-btn-preset">
+        Preset: Half Adder
+      </button>
+      <button type="button" id="btn-clear-wires" class="tool-btn tool-btn-neutral">
+        Clear Wires
+      </button>
+      <button type="button" id="btn-reset-board" class="tool-btn tool-btn-danger">
+        Reset
+      </button>
+    </div>
+  </header>
+
+  <!-- STATUS / PLACEMENT BANNER -->
+  <div id="status-banner" class="status-banner" role="status" aria-live="polite">
+    <div id="status-text" class="status-text">Ready. Flip <span class="status-highlight">POWER</span> ON, drag a 74xx IC onto the breadboard center trench (connect Pin 7 to GND &amp; Pin 14 to +5V), and wire your circuit.</div>
+    <div id="pinout-hint" class="pinout-hint mono"></div>
+  </div>
+
+  <!-- MAIN AT-700 WOODEN CHASSIS & FACEPLATE -->
+  <main class="wood-chassis">
+    <div id="faceplate" class="at700-faceplate">
+      <!-- Dynamic SVG Jumper Wire Layer -->
+      <svg id="wire-layer" aria-hidden="true"></svg>
+
+      <!-- TOP SCREWS & MODEL HEADER -->
+      <div class="faceplate-header">
+        <div class="header-side">
+          <div class="screw"></div>
+          <span class="silk-title silk-title-model">MODEL AT-700</span>
+        </div>
+        <div class="header-center">
+          <h1 class="lab-main-title">
+            PORTABLE ANALOG/DIGITAL LABORATORY <span class="ce-badge">CE</span>
+          </h1>
+        </div>
+        <div class="header-side header-side-right">
+          <span class="silk-label header-sub-label">DIGITAL / ANALOG TRAINER</span>
+          <div class="screw"></div>
+        </div>
+      </div>
+
+      <!-- UPPER INSTRUMENT DECK (4 MODULES) -->
+      <section class="deck-grid deck-upper" aria-label="Upper Instrument Deck">
+
+        <!-- 1. PULSE & LEVEL SWITCHES -->
+        <div class="deck-col-3 silk-box module-card">
+          <div class="pulse-level-grid">
+            <!-- Pulse Switches -->
+            <div class="pulse-col">
+              <div class="silk-title text-center mb-xs">PULSE SWITCHES</div>
+              <div class="pulse-stack">
+                <!-- Pulse A (Normal Low -> High) -->
+                <div class="pulse-row">
+                  <button type="button" id="pulse-a-btn" class="pulse-btn" title="Hold for HIGH (+5V) Pulse" aria-label="Pulse Switch A"></button>
+                  <div class="pulse-sockets">
+                    <span class="silk-label text-micro mb-xxs">&#9101; L&rarr;H</span>
+                    <div class="socket-pair">
+                      <div class="socket socket-red" data-node="PULSE_A" title="Pulse A Output (Normal Low, High when pressed)"></div>
+                      <div class="socket socket-red" data-node="PULSE_A" title="Pulse A Output"></div>
+                    </div>
+                  </div>
+                </div>
+                <!-- Pulse B (Normal High -> Low) -->
+                <div class="pulse-row">
+                  <button type="button" id="pulse-b-btn" class="pulse-btn" title="Hold for LOW (0V) Pulse" aria-label="Pulse Switch B"></button>
+                  <div class="pulse-sockets">
+                    <span class="silk-label text-micro mb-xxs">&#9102; H&rarr;L</span>
+                    <div class="socket-pair">
+                      <div class="socket socket-blue" data-node="PULSE_B" title="Pulse B Output (Normal High, Low when pressed)"></div>
+                      <div class="socket socket-blue" data-node="PULSE_B" title="Pulse B Output"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Level Switches -->
+            <div class="level-col">
+              <div class="silk-title text-center mb-xs">LEVEL SWITCHES</div>
+              <div class="level-stack">
+                <div class="level-row">
+                  <div class="switch-with-labels">
+                    <span class="silk-label text-micro">+5V</span>
+                    <div id="lvl-sw-0" class="toggle-switch" data-state="1" title="Level Switch 1 (+5V / 0V)" role="switch" aria-checked="true" tabindex="0">
+                      <div class="toggle-nut"><div class="toggle-bat"></div></div>
+                    </div>
+                    <span class="silk-label text-micro">0V</span>
+                  </div>
+                  <div class="socket-stack">
+                    <div class="socket socket-red" data-node="LVL_0" title="Level Switch 1 Out"></div>
+                    <div class="socket socket-red" data-node="LVL_0" title="Level Switch 1 Out"></div>
+                  </div>
+                </div>
+                <div class="level-row">
+                  <div class="switch-with-labels">
+                    <span class="silk-label text-micro">+5V</span>
+                    <div id="lvl-sw-1" class="toggle-switch" data-state="0" title="Level Switch 2 (+5V / 0V)" role="switch" aria-checked="false" tabindex="0">
+                      <div class="toggle-nut"><div class="toggle-bat"></div></div>
+                    </div>
+                    <span class="silk-label text-micro">0V</span>
+                  </div>
+                  <div class="socket-stack">
+                    <div class="socket socket-red" data-node="LVL_1" title="Level Switch 2 Out"></div>
+                    <div class="socket socket-red" data-node="LVL_1" title="Level Switch 2 Out"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. FUNCTION GENERATOR / CLOCK -->
+        <div class="deck-col-3 silk-box module-card">
+          <div class="module-header">
+            <span class="silk-title">FUNCTION GENERATOR / CLOCK</span>
+            <div class="sync-group">
+              <span class="silk-label text-micro">SYNC</span>
+              <div id="clock-led" class="led led-green-off"></div>
+            </div>
+          </div>
+          <div class="clock-controls-row">
+            <div class="knob-group">
+              <div id="clk-freq-knob" class="rotary-knob" title="Click to cycle Clock Frequency" role="button" tabindex="0" aria-label="Clock Frequency Knob"></div>
+              <span class="silk-label text-micro mt-xxs">RANGE</span>
+              <span id="clk-freq-label" class="mono clock-rate-readout">1 Hz</span>
+            </div>
+            <div class="clock-step-group">
+              <button type="button" id="clk-step-btn" class="step-clk-btn">
+                STEP CLK
+              </button>
+              <span class="silk-label text-micro">TTL SQUARE</span>
+            </div>
+            <div class="knob-group">
+              <div class="rotary-knob rotary-knob-amp" aria-hidden="true"></div>
+              <span class="silk-label text-micro mt-xxs">AMPLITUDE</span>
+              <span class="mono clock-amp-readout">5.0V TTL</span>
+            </div>
+          </div>
+          <div class="module-footer-sockets">
+            <div class="socket-col">
+              <span class="silk-label text-micro mb-xxs">GND</span>
+              <div class="socket socket-black" data-node="GND" title="Clock Ground (0V)"></div>
+            </div>
+            <div class="socket-col">
+              <span class="silk-label text-micro mb-xxs">&#9107; TTL CLK</span>
+              <div class="socket socket-red" data-node="CLK_OUT" title="TTL Square Wave Clock Output"></div>
+            </div>
+            <div class="socket-col">
+              <span class="silk-label text-micro mb-xxs">&#9107; INV CLK</span>
+              <div class="socket socket-blue" data-node="CLK_INV" title="Inverted Clock Output"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. 3-STATE LOGIC PROBE -->
+        <div class="deck-col-3 silk-box module-card">
+          <div class="module-header">
+            <span class="silk-title">3 STATE LOGIC PROBE</span>
+            <span class="mono module-subtitle">TTL / CMOS</span>
+          </div>
+          <div class="probe-display-row">
+            <div class="probe-leds-col">
+              <div class="probe-led-item">
+                <div id="probe-led-high" class="led led-red-off"></div>
+                <span class="silk-label">HIGH (1)</span>
+              </div>
+              <div class="probe-led-item">
+                <div id="probe-led-open" class="led led-yellow-off"></div>
+                <span class="silk-label">BAD OR OPEN</span>
+              </div>
+              <div class="probe-led-item">
+                <div id="probe-led-low" class="led led-green-off"></div>
+                <span class="silk-label">LOW (0)</span>
+              </div>
+            </div>
+            <div class="probe-seg-col">
+              <div class="seven-seg-box probe-seven-seg">
+                <svg id="probe-7seg" viewBox="0 0 40 64" class="seg-svg-probe"></svg>
+              </div>
+              <span class="silk-label text-micro mt-xxs">STATE</span>
+            </div>
+          </div>
+          <div class="probe-footer">
+            <div class="probe-in-group">
+              <span class="silk-label text-micro">PROBE IN</span>
+              <div class="socket socket-blue" data-node="PROBE_IN" title="Connect a wire here OR use Logic Probe Mode in top toolbar"></div>
+            </div>
+            <span id="probed-node-tag" class="mono probed-node-tag">NO NODE</span>
+          </div>
+        </div>
+
+        <!-- 4. DC POWER SUPPLY & SHORT CIRCUIT INDICATORS -->
+        <div class="deck-col-3 silk-box module-card">
+          <div class="module-header">
+            <span class="silk-title">DC POWER SUPPLY</span>
+            <div class="power-switch-group">
+              <span class="silk-label">POWER</span>
+              <div id="power-led" class="led led-red-on"></div>
+              <div id="main-power-sw" class="toggle-switch" data-state="1" title="Master Trainer Power Switch" role="switch" aria-checked="true" tabindex="0">
+                <div class="toggle-nut"><div class="toggle-bat"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="short-circuit-box">
+            <div class="silk-label text-micro text-center mb-xxs">SHORT CIRCUIT INDICATORS</div>
+            <div class="sc-leds-row">
+              <div class="sc-led-item">
+                <div id="sc-led-neg5" class="led led-red-off"></div>
+                <span class="silk-label text-micro mt-xxs">-5V</span>
+              </div>
+              <div class="sc-led-item">
+                <div id="sc-led-negv" class="led led-red-off"></div>
+                <span class="silk-label text-micro mt-xxs">-V</span>
+              </div>
+              <div class="sc-led-item">
+                <div id="sc-led-posv" class="led led-red-off"></div>
+                <span class="silk-label text-micro mt-xxs">+V</span>
+              </div>
+              <div class="sc-led-item">
+                <div id="sc-led-pos5" class="led led-red-off"></div>
+                <span class="silk-label text-micro mt-xxs">+5V</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="module-footer-sockets">
+            <div class="socket-col">
+              <span class="silk-label text-micro mb-xxs">+5V</span>
+              <div class="socket-pair">
+                <div class="socket socket-red" data-node="VCC" title="+5V Regulated DC Supply"></div>
+                <div class="socket socket-red" data-node="VCC" title="+5V Regulated DC Supply"></div>
+              </div>
+            </div>
+            <div class="socket-col">
+              <span class="silk-label text-micro mb-xxs">GND (0V)</span>
+              <div class="socket-pair">
+                <div class="socket socket-black" data-node="GND" title="Ground Reference (0V)"></div>
+                <div class="socket socket-black" data-node="GND" title="Ground Reference (0V)"></div>
+              </div>
+            </div>
+            <div class="socket-col">
+              <span class="silk-label text-micro mb-xxs">-5V</span>
+              <div class="socket socket-blue" data-node="VEE" title="-5V Supply"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CENTER DECK: DATA SWITCHES (LEFT) + DUAL 830-PT BREADBOARDS (CENTER) + DB-25 (RIGHT) -->
+      <section class="deck-grid deck-center" aria-label="Center Prototyping Deck">
+
+        <!-- LEFT: 8-BIT DATA SWITCHES (0 to 7) -->
+        <div class="deck-col-2 silk-box module-card-compact">
+          <div class="silk-title text-center mb-xxs">DATA SWITCHES</div>
+          <div class="data-switches-header silk-label">
+            <span>0 (GND)</span>
+            <span>1 (+5V)</span>
+            <span>OUT</span>
+          </div>
+          <div id="data-switches-container" class="data-switches-list">
+            <!-- Populated via JS for Switches 0..7 -->
+          </div>
+        </div>
+
+        <!-- CENTER: DUAL SOLDERLESS BREADBOARDS -->
+        <div class="deck-col-9 breadboard-bay">
+          <div id="breadboards-wrapper" class="breadboards-wrapper">
+            <!-- Top Breadboard (Board A) & Bottom Breadboard (Board B) rendered by JS -->
+          </div>
+        </div>
+
+        <!-- RIGHT: 25-PIN D-TYPE CONNECTORS (AUTHENTIC CHASSIS DETAIL) -->
+        <div class="deck-col-1 silk-box db25-bay">
+          <div class="silk-title text-center text-micro">25 PIN D-TYPE</div>
+          <div class="db25-stack">
+            <div class="db25-shell" title="DB-25 Port A">
+              <div class="db25-pins db25-pins-male" aria-hidden="true">
+                <span></span><span></span><span></span><span></span>
+                <span></span><span></span><span></span><span></span>
+                <span></span><span></span><span></span><span></span>
+              </div>
+              <span class="db25-port-label">PORT A</span>
+            </div>
+            <div class="db25-shell" title="DB-25 Port B">
+              <div class="db25-pins db25-pins-female" aria-hidden="true">
+                <span></span><span></span><span></span><span></span>
+                <span></span><span></span><span></span><span></span>
+                <span></span><span></span><span></span><span></span>
+              </div>
+              <span class="db25-port-label">PORT B</span>
+            </div>
+          </div>
+          <span class="silk-label text-micro">I/O BUS</span>
+        </div>
+      </section>
+
+      <!-- LOWER INSTRUMENT DECK -->
+      <section class="deck-grid deck-lower" aria-label="Lower Instrument Deck">
+
+        <!-- 1. INPUT/OUTPUT BNC CONNECTORS -->
+        <div class="deck-col-2 silk-box module-card-compact">
+          <div class="silk-title text-center mb-xxs">I/O CONNECTOR</div>
+          <div class="bnc-row">
+            <div class="bnc-item">
+              <span class="silk-label text-micro">1</span>
+              <div class="bnc-jack"></div>
+            </div>
+            <div class="bnc-item">
+              <span class="silk-label text-micro">2</span>
+              <div class="bnc-jack"></div>
+            </div>
+            <div class="bnc-item">
+              <span class="silk-label text-micro">3</span>
+              <div class="bnc-jack"></div>
+            </div>
+          </div>
+          <div class="silk-label text-micro text-center">50&Omega; BNC</div>
+        </div>
+
+        <!-- 2. DIGITAL VOLTMETER (DVM) -->
+        <div class="deck-col-3 silk-box module-card-compact">
+          <div class="module-header">
+            <span class="silk-title">DVM (VOLTMETER)</span>
+            <span class="mono module-subtitle">DC 20V</span>
+          </div>
+          <div class="dvm-body-row">
+            <div class="seven-seg-box dvm-digits-box">
+              <svg id="dvm-d0" viewBox="0 0 40 64" class="seg-svg-dvm"></svg>
+              <svg id="dvm-d1" viewBox="0 0 40 64" class="seg-svg-dvm"></svg>
+              <svg id="dvm-d2" viewBox="0 0 40 64" class="seg-svg-dvm"></svg>
+              <svg id="dvm-d3" viewBox="0 0 40 64" class="seg-svg-dvm"></svg>
+            </div>
+            <div class="dvm-sockets-col">
+              <div class="dvm-socket-row">
+                <div class="socket socket-red" data-node="DVM_POS" title="DVM + Input (Also tracks Logic Probe)"></div>
+                <span class="silk-label text-micro">+V</span>
+              </div>
+              <div class="dvm-socket-row">
+                <div class="socket socket-black" data-node="GND" title="DVM COM (GND)"></div>
+                <span class="silk-label text-micro">COM</span>
+              </div>
+            </div>
+          </div>
+          <div class="dvm-caption mono">Measures DVM+ or Probed Node</div>
+        </div>
+
+        <!-- 3. 8-BIT LED DISPLAY (0 to 7) -->
+        <div class="deck-col-5 silk-box module-card-compact">
+          <div class="module-header mb-xxs">
+            <span class="silk-title">8 BIT LED DISPLAY</span>
+            <span class="silk-label text-micro">HIGH (+5V) = ON</span>
+          </div>
+          <div id="led-display-container" class="led-display-grid">
+            <!-- Populated via JS for LEDs 0..7 -->
+          </div>
+        </div>
+
+        <!-- 4. ANALOG MILLIAMMETER (mA) -->
+        <div class="deck-col-2 silk-box module-card-compact ma-module">
+          <div class="module-header w-full">
+            <span class="silk-title">CURRENT</span>
+            <span id="ma-readout" class="mono ma-readout">0 mA</span>
+          </div>
+          <div class="ma-meter-face">
+            <svg viewBox="0 0 120 70" class="ma-meter-svg">
+              <path d="M 15 55 A 48 48 0 0 1 105 55" fill="none" stroke="#18181b" stroke-width="1.5" />
+              <line x1="15" y1="55" x2="20" y2="50" stroke="#18181b" stroke-width="1.5" />
+              <line x1="35" y1="31" x2="39" y2="36" stroke="#18181b" stroke-width="1.2" />
+              <line x1="60" y1="22" x2="60" y2="29" stroke="#18181b" stroke-width="1.5" />
+              <line x1="85" y1="31" x2="81" y2="36" stroke="#18181b" stroke-width="1.2" />
+              <line x1="105" y1="55" x2="100" y2="50" stroke="#dc2626" stroke-width="1.5" />
+              <text x="60" y="42" text-anchor="middle" font-size="10" font-weight="bold" fill="#18181b" font-family="monospace">mA</text>
+              <text x="16" y="46" font-size="7" fill="#18181b" font-family="monospace">0</text>
+              <text x="56" y="18" font-size="7" fill="#18181b" font-family="monospace">50</text>
+              <text x="95" y="46" font-size="7" fill="#dc2626" font-family="monospace">100</text>
+              <g id="ma-needle" transform="rotate(-48 60 64)">
+                <line x1="60" y1="64" x2="60" y2="20" stroke="#dc2626" stroke-width="1.8" stroke-linecap="round" />
+              </g>
+              <circle cx="60" cy="64" r="5" fill="#27272a" />
+            </svg>
+          </div>
+          <div class="silk-label text-micro">SUPPLY LOAD</div>
+        </div>
+
+      </section>
+
+      <!-- BOTTOM SCREWS -->
+      <div class="faceplate-footer">
+        <div class="screw"></div>
+        <span class="footer-spec mono">74xx TTL LOGIC TRAINER &bull; +5V REGULATED &bull; SHORT-CIRCUIT PROTECTED</span>
+        <div class="screw"></div>
+      </div>
+    </div>
+  </main>
+
+</body>
+</html>
