@@ -119,34 +119,6 @@ body {
   color: var(--accent-amber);
 }
 
-/* Wire Color Swatches */
-.wire-color-btn {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  border: 1px solid transparent;
-  cursor: pointer;
-  padding: 0;
-  transition: transform 0.12s ease, box-shadow 0.12s ease;
-}
-
-.wire-color-btn:hover {
-  transform: scale(1.1);
-}
-
-.wire-color-btn.active {
-  box-shadow: 0 0 0 2px #ffffff;
-  transform: scale(1.12);
-}
-
-.wire-btn-red { background: var(--wire-red); }
-.wire-btn-black { background: var(--wire-black); border-color: #71717a; }
-.wire-btn-blue { background: var(--wire-blue); }
-.wire-btn-green { background: var(--wire-green); }
-.wire-btn-orange { background: var(--wire-orange); }
-.wire-btn-white { background: var(--wire-white); }
-.wire-btn-yellow { background: var(--wire-yellow); }
-
 /* 74xx IC Tray */
 .ic-tray-btn {
   padding: 4px 8px;
@@ -586,10 +558,6 @@ body {
   grid-column: span 12 / span 12;
 }
 
-.db25-bay {
-  display: none;
-}
-
 @media (min-width: 640px) {
   .toolbar-hint {
     display: inline;
@@ -625,7 +593,8 @@ body {
   .deck-center .deck-col-9 {
     grid-column: span 9 / span 9;
   }
-  .db25-bay {
+  .deck-center .deck-col-1,
+  .wire-color-bay {
     display: flex;
     grid-column: span 1 / span 1;
   }

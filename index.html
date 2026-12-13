@@ -24,18 +24,6 @@
       <span class="toolbar-hint">Click two sockets/holes to wire &bull; Click wire to delete &bull; Drag 74xx ICs onto trench</span>
     </div>
 
-    <!-- Wire Colors -->
-    <div class="toolbar-group" role="group" aria-label="Jumper Wire Color">
-      <span class="toolbar-group-label">WIRE:</span>
-      <button type="button" data-color="#ef4444" title="Red (+5V / Signal)" class="wire-color-btn wire-btn-red active" aria-label="Red wire"></button>
-      <button type="button" data-color="#18181b" title="Black (GND)" class="wire-color-btn wire-btn-black" aria-label="Black wire"></button>
-      <button type="button" data-color="#3b82f6" title="Blue" class="wire-color-btn wire-btn-blue" aria-label="Blue wire"></button>
-      <button type="button" data-color="#22c55e" title="Green" class="wire-color-btn wire-btn-green" aria-label="Green wire"></button>
-      <button type="button" data-color="#f97316" title="Orange" class="wire-color-btn wire-btn-orange" aria-label="Orange wire"></button>
-      <button type="button" data-color="#f8fafc" title="White" class="wire-color-btn wire-btn-white" aria-label="White wire"></button>
-      <button type="button" data-color="#eab308" title="Yellow" class="wire-color-btn wire-btn-yellow" aria-label="Yellow wire"></button>
-    </div>
-
     <!-- 74xx DIP-14 IC Tray -->
     <div id="ic-tray" class="toolbar-group ic-tray-group" role="group" aria-label="74xx DIP-14 IC Tray">
       <span class="toolbar-group-label toolbar-group-label-amber">74xx ICs:</span>
@@ -311,7 +299,7 @@
         </div>
       </section>
 
-      <!-- CENTER DECK: DATA SWITCHES (LEFT) + DUAL 830-PT BREADBOARDS (CENTER) + DB-25 (RIGHT) -->
+      <!-- CENTER DECK: DATA SWITCHES (LEFT) + DUAL 830-PT BREADBOARDS (CENTER) + WIRE COLOR (RIGHT) -->
       <section class="deck-grid deck-center" aria-label="Center Prototyping Deck">
 
         <!-- LEFT: 8-BIT DATA SWITCHES (0 to 7) -->
@@ -334,28 +322,40 @@
           </div>
         </div>
 
-        <!-- RIGHT: 25-PIN D-TYPE CONNECTORS (AUTHENTIC CHASSIS DETAIL) -->
-        <div class="deck-col-1 silk-box db25-bay">
-          <div class="silk-title text-center text-micro">25 PIN D-TYPE</div>
-          <div class="db25-stack">
-            <div class="db25-shell" title="DB-25 Port A">
-              <div class="db25-pins db25-pins-male" aria-hidden="true">
-                <span></span><span></span><span></span><span></span>
-                <span></span><span></span><span></span><span></span>
-                <span></span><span></span><span></span><span></span>
-              </div>
-              <span class="db25-port-label">PORT A</span>
-            </div>
-            <div class="db25-shell" title="DB-25 Port B">
-              <div class="db25-pins db25-pins-female" aria-hidden="true">
-                <span></span><span></span><span></span><span></span>
-                <span></span><span></span><span></span><span></span>
-                <span></span><span></span><span></span><span></span>
-              </div>
-              <span class="db25-port-label">PORT B</span>
-            </div>
+        <!-- RIGHT: WIRE COLOR SELECTOR -->
+        <div class="deck-col-1 silk-box wire-color-bay" role="group" aria-label="Jumper Wire Color">
+          <div class="silk-title text-center wire-color-bay-title">WIRE COLOR</div>
+          <div class="wire-color-column">
+            <button type="button" data-color="#ef4444" title="Red (+5V / Signal)" class="wire-color-option active" aria-label="Red wire" aria-pressed="true">
+              <span class="wire-color-btn wire-btn-red" aria-hidden="true"></span>
+              <span class="wire-color-name">RED</span>
+            </button>
+            <button type="button" data-color="#18181b" title="Black (GND)" class="wire-color-option" aria-label="Black wire" aria-pressed="false">
+              <span class="wire-color-btn wire-btn-black" aria-hidden="true"></span>
+              <span class="wire-color-name">BLK</span>
+            </button>
+            <button type="button" data-color="#3b82f6" title="Blue" class="wire-color-option" aria-label="Blue wire" aria-pressed="false">
+              <span class="wire-color-btn wire-btn-blue" aria-hidden="true"></span>
+              <span class="wire-color-name">BLU</span>
+            </button>
+            <button type="button" data-color="#22c55e" title="Green" class="wire-color-option" aria-label="Green wire" aria-pressed="false">
+              <span class="wire-color-btn wire-btn-green" aria-hidden="true"></span>
+              <span class="wire-color-name">GRN</span>
+            </button>
+            <button type="button" data-color="#f97316" title="Orange" class="wire-color-option" aria-label="Orange wire" aria-pressed="false">
+              <span class="wire-color-btn wire-btn-orange" aria-hidden="true"></span>
+              <span class="wire-color-name">ORG</span>
+            </button>
+            <button type="button" data-color="#f8fafc" title="White" class="wire-color-option" aria-label="White wire" aria-pressed="false">
+              <span class="wire-color-btn wire-btn-white" aria-hidden="true"></span>
+              <span class="wire-color-name">WHT</span>
+            </button>
+            <button type="button" data-color="#eab308" title="Yellow" class="wire-color-option" aria-label="Yellow wire" aria-pressed="false">
+              <span class="wire-color-btn wire-btn-yellow" aria-hidden="true"></span>
+              <span class="wire-color-name">YLW</span>
+            </button>
           </div>
-          <span class="silk-label text-micro">I/O BUS</span>
+          <span class="silk-label text-micro wire-color-bay-foot">JUMPER</span>
         </div>
       </section>
 

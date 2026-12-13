@@ -499,11 +499,15 @@ export function bindPanelControls({
   });
 
   // Wire Color Picker
-  document.querySelectorAll('.wire-color-btn').forEach(btn => {
+  const wireColorOptions = document.querySelectorAll('.wire-color-option[data-color]');
+  wireColorOptions.forEach(btn => {
     btn.addEventListener('click', () => {
       state.selectedWireColor = btn.dataset.color;
-      document.querySelectorAll('.wire-color-btn').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
+      wireColorOptions.forEach(b => {
+        const isActive = b === btn;
+        b.classList.toggle('active', isActive);
+        b.setAttribute('aria-pressed', String(isActive));
+      });
     });
   });
 
