@@ -303,11 +303,8 @@ function setEndpointDropHighlight(targetEl) {
 
 function isValidEndpointDropTarget(targetEl, drag) {
   if (!targetEl || !targetEl.dataset.node || !targetEl.dataset.uid) return false;
-  return (
-    targetEl.dataset.node !== drag.origNode &&
-    targetEl.dataset.uid !== drag.fixedElId &&
-    targetEl.dataset.node !== drag.fixedNode
-  );
+  const targetHoleId = targetEl.dataset.uid;
+  return targetHoleId !== drag.fixedElId && targetHoleId !== drag.origElId;
 }
 
 function applyWireDomCoordinates(domRefs, x1, y1, x2, y2, bend) {
@@ -362,7 +359,7 @@ function cleanupEndpointDrag(restoreGeometry = false) {
   const svg = document.getElementById('wire-layer');
   if (svg) svg.classList.remove('is-dragging-wire');
   drag.domRefs.group.classList.remove('is-active-drag');
-  drag.grabbedVis.classList.remove('is-grabbed');
+  drag.grabbedVis.classList.remove('is-grabbed', 'is-invalid-drop');
 
   if (restoreGeometry) {
     applyWireDomCoordinates(
@@ -405,12 +402,15 @@ function handleEndpointPointerMove(e) {
   let tipX;
   let tipY;
   if (isValidEndpointDropTarget(targetEl, drag)) {
+    drag.grabbedVis.classList.remove('is-invalid-drop');
     setEndpointDropHighlight(targetEl);
     const center = getElementCenterInFaceplate(targetEl, fpRect);
     tipX = center.x;
     tipY = center.y;
   } else {
     clearEndpointDropHighlight();
+    const isOverSameOriginal = Boolean(targetEl && targetEl.dataset.uid === drag.origElId);
+    drag.grabbedVis.classList.toggle('is-invalid-drop', !isOverSameOriginal);
     tipX = e.clientX - fpRect.left;
     tipY = e.clientY - fpRect.top;
   }
@@ -597,8 +597,7 @@ export function renderWires() {
           movedPastThreshold: false,
           wireObj: w,
           endpointKey,
-          origNode: isFrom ? w.fromNode : w.toNode,
-          fixedNode: isFrom ? w.toNode : w.fromNode,
+          origElId: isFrom ? w.fromElId : w.toElId,
           fixedElId: isFrom ? w.toElId : w.fromElId,
           fixedX: isFrom ? x2 : x1,
           fixedY: isFrom ? y2 : y1,

@@ -444,9 +444,7 @@
 #wire-layer.is-routing .jumper-wire-hit,
 #wire-layer.is-routing .wire-bend-handle-wrap,
 #wire-layer.is-routing .wire-endpoint-handle-wrap,
-#wire-layer.is-dragging-wire .jumper-wire-hit,
-#wire-layer.is-dragging-wire .wire-bend-handle-wrap,
-#wire-layer.is-dragging-wire .wire-endpoint-handle-wrap {
+#wire-layer.is-dragging-wire * {
   pointer-events: none !important;
 }
 
@@ -569,6 +567,13 @@
   stroke: #ffffff;
   stroke-width: 2px;
   filter: drop-shadow(0 0 6px rgba(250, 204, 21, 0.95));
+}
+
+.wire-group.is-active-drag .wire-endpoint-handle.is-grabbed.is-invalid-drop {
+  stroke: #f87171;
+  opacity: 0.65;
+  transform: scale(1.05);
+  filter: drop-shadow(0 0 5px rgba(239, 68, 68, 0.85));
 }
 
 /* Live drop target highlight while dragging a wire endpoint */
