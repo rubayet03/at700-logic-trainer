@@ -37,7 +37,11 @@ export const state = {
 
   // Simulation Telemetry
   netVoltages: new Map(),   // rootNet -> 'HIGH' | 'LOW' | 'FLOAT' | 'SHORT'
-  icPowerStatus: new Map()  // icId -> { vccState, gndState, isActive, isReversed }
+  icPowerStatus: new Map(), // icId -> { vccState, gndState, isActive, isReversed }
+
+  // Fault Pinpointing & Visual Diagnostics
+  faults: [],               // Array of active error & warning objects
+  focusedFaultId: null      // Fault ID hovered or pinned in the diagnostic bar
 };
 
 /**

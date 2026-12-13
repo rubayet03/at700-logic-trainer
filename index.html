@@ -71,8 +71,11 @@
 
   <!-- STATUS / PLACEMENT BANNER -->
   <div id="status-banner" class="status-banner" role="status" aria-live="polite">
-    <div id="status-text" class="status-text">Ready. Flip <span class="status-highlight">POWER</span> ON, drag a 74xx IC onto the breadboard center trench (connect Pin 7 to GND &amp; Pin 14 to +5V), and wire your circuit.</div>
-    <div id="pinout-hint" class="pinout-hint mono"></div>
+    <div class="status-main-row">
+      <div id="status-text" class="status-text">Ready. Flip <span class="status-highlight">POWER</span> ON, drag a 74xx IC onto the breadboard center trench (connect Pin 7 to GND &amp; Pin 14 to +5V), and wire your circuit.</div>
+      <div id="pinout-hint" class="pinout-hint mono"></div>
+    </div>
+    <div id="fault-bar" class="fault-bar" hidden></div>
   </div>
 
   <!-- MAIN AT-700 WOODEN CHASSIS & FACEPLATE -->
@@ -80,6 +83,8 @@
     <div id="faceplate" class="at700-faceplate">
       <!-- Dynamic SVG Jumper Wire Layer -->
       <svg id="wire-layer" aria-hidden="true"></svg>
+      <!-- Floating Inline Fault Callout Badges -->
+      <div id="fault-badges-layer" class="fault-badges-layer" aria-hidden="true"></div>
 
       <!-- TOP SCREWS & MODEL HEADER -->
       <div class="faceplate-header">

@@ -5,7 +5,8 @@
 import { state } from './state.js';
 import { evaluateCircuit } from './engine.js';
 import { onHistoryChange } from './history.js';
-import { updateIcPowerVisuals } from './ui-breadboard.js';
+import { updateIcPowerVisuals, updateFaultVisuals } from './ui-breadboard.js';
+import { syncWireFaultVisuals } from './ui-wires.js';
 
 const SEG_MAP = {
   '0': ['a', 'b', 'c', 'd', 'e', 'f'],
@@ -23,6 +24,117 @@ const SEG_MAP = {
 };
 
 let clockInterval = null;
+let hoveredFaultId = null;
+let pinnedFaultId = null;
+let lastFaultBarSignature = '';
+
+function computeFaultsSignature(faults) {
+  if (!faults || faults.length === 0) return '';
+  return faults
+    .map(f => `${f.id}|${f.severity}|${f.message}|${(f.wireIds || []).join(',')}|${(f.pinRefs || []).map(p => `${p.icId}:${p.pin}`).join(',')}`)
+    .join(';');
+}
+
+function syncFaultFocusState() {
+  const candidate = hoveredFaultId || pinnedFaultId || null;
+  const valid = candidate && (state.faults || []).some(f => f.id === candidate);
+  state.focusedFaultId = valid ? candidate : null;
+
+  if (!valid) {
+    if (hoveredFaultId && !(state.faults || []).some(f => f.id === hoveredFaultId)) hoveredFaultId = null;
+    if (pinnedFaultId && !(state.faults || []).some(f => f.id === pinnedFaultId)) pinnedFaultId = null;
+  }
+
+  document.querySelectorAll('#fault-bar .fault-pill').forEach(pill => {
+    pill.classList.toggle('is-focused', pill.dataset.faultId === state.focusedFaultId);
+  });
+
+  syncWireFaultVisuals();
+  updateFaultVisuals();
+}
+
+/**
+ * Clears any hovered or pinned fault isolation focus. Returns true if focus was active.
+ */
+export function clearFaultFocus() {
+  if (!hoveredFaultId && !pinnedFaultId && !state.focusedFaultId) return false;
+  hoveredFaultId = null;
+  pinnedFaultId = null;
+  state.focusedFaultId = null;
+  syncFaultFocusState();
+  return true;
+}
+
+function renderFaultBar(faults) {
+  const faultBar = document.getElementById('fault-bar');
+  if (!faultBar) return;
+
+  const sig = computeFaultsSignature(faults);
+  if (sig === lastFaultBarSignature) {
+    syncFaultFocusState();
+    return;
+  }
+  lastFaultBarSignature = sig;
+  faultBar.innerHTML = '';
+
+  if (!faults || faults.length === 0) {
+    faultBar.hidden = true;
+    hoveredFaultId = null;
+    pinnedFaultId = null;
+    state.focusedFaultId = null;
+    return;
+  }
+
+  faultBar.hidden = false;
+
+  faults.forEach(fault => {
+    const pill = document.createElement('button');
+    pill.type = 'button';
+    pill.className = `fault-pill fault-pill-${fault.severity}`;
+    pill.dataset.faultId = fault.id;
+    pill.title = 'Hover or click to isolate this diagnostic on the board';
+
+    const dot = document.createElement('span');
+    dot.className = 'fault-pill-dot';
+    dot.setAttribute('aria-hidden', 'true');
+
+    const label = document.createElement('span');
+    label.textContent = fault.message;
+
+    pill.appendChild(dot);
+    pill.appendChild(label);
+
+    pill.addEventListener('pointerenter', () => {
+      hoveredFaultId = fault.id;
+      syncFaultFocusState();
+    });
+
+    pill.addEventListener('pointerleave', () => {
+      if (hoveredFaultId === fault.id) {
+        hoveredFaultId = null;
+        syncFaultFocusState();
+      }
+    });
+
+    pill.addEventListener('click', (e) => {
+      e.stopPropagation();
+      pinnedFaultId = pinnedFaultId === fault.id ? null : fault.id;
+      syncFaultFocusState();
+    });
+
+    faultBar.appendChild(pill);
+  });
+
+  const hasTargets = faults.some(f => (f.wireIds && f.wireIds.length > 0) || (f.pinRefs && f.pinRefs.length > 0));
+  if (hasTargets) {
+    const hint = document.createElement('span');
+    hint.className = 'fault-bar-hint';
+    hint.textContent = 'Hover or click a diagnostic to isolate';
+    faultBar.appendChild(hint);
+  }
+
+  syncFaultFocusState();
+}
 
 /**
  * Updates the status banner and optional pinout hint.
@@ -180,18 +292,27 @@ export function applyEvaluationTelemetry(result) {
   const scLed = document.getElementById('sc-led-pos5');
   scLed.className = `led ${result.shortCircuit ? 'led-red-on' : 'led-red-off'}`;
 
+  const statusEl = document.getElementById('status-text');
   if (result.reversedPowerFault) {
     setStatus(
-      'REVERSED IC POWER FAULT! Pin 14 is tied to GND and Pin 7 to +5V. Disconnect or swap power leads immediately.',
+      'REVERSED IC POWER FAULT! Pin 14 is tied to GND and Pin 7 to +5V. Inspect highlighted power wires.',
       '',
       true
     );
-  } else if (result.hasContentionShort) {
+  } else if (result.hasPowerShort || result.hasContentionShort) {
     setStatus(
-      'SHORT CIRCUIT DETECTED! +5V is tied directly to GND or two outputs are fighting. Remove the conflicting wire.',
+      'SHORT CIRCUIT DETECTED! Circuit outputs halted — inspect highlighted wires and pins below.',
       '',
       true
     );
+  } else if (result.hasOscillation) {
+    setStatus(
+      'OSCILLATION LOOP DETECTED! Combinational feedback fails to stabilize — inspect highlighted loop.',
+      '',
+      true
+    );
+  } else if (statusEl && statusEl.classList.contains('status-fault')) {
+    setStatus(state.powerOn ? 'Circuit OK — fault resolved.' : 'Power OFF.', '', false);
   }
 
   result.ledStates.forEach((isOn, i) => {
@@ -209,6 +330,9 @@ export function applyEvaluationTelemetry(result) {
   document.getElementById('ma-needle').setAttribute('transform', `rotate(${angle} 60 64)`);
 
   updateIcPowerVisuals();
+  renderFaultBar(result.faults || []);
+  syncWireFaultVisuals();
+  updateFaultVisuals();
 }
 
 /**

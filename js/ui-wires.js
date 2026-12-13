@@ -55,6 +55,47 @@ function syncWireSelectionClasses() {
 }
 
 /**
+ * Applies fault error/warning classes and hover/click isolation dimming
+ * onto all rendered jumper wires without rebuilding the SVG DOM.
+ */
+export function syncWireFaultVisuals() {
+  const svg = document.getElementById('wire-layer');
+  if (!svg) return;
+
+  const errorWireIds = new Set();
+  const warningWireIds = new Set();
+  const focusedWireIds = new Set();
+
+  const faults = state.faults || [];
+  const activeFocusedFault = state.focusedFaultId
+    ? faults.find(f => f.id === state.focusedFaultId) || null
+    : null;
+
+  for (const f of faults) {
+    const targetSet = f.severity === 'error' ? errorWireIds : warningWireIds;
+    for (const wId of f.wireIds || []) {
+      targetSet.add(wId);
+    }
+    if (activeFocusedFault && f.id === activeFocusedFault.id) {
+      for (const wId of f.wireIds || []) {
+        focusedWireIds.add(wId);
+      }
+    }
+  }
+
+  svg.classList.toggle('has-focused-fault', Boolean(activeFocusedFault));
+
+  svg.querySelectorAll('.wire-group').forEach(g => {
+    const wId = g.dataset.wireId;
+    const isErr = errorWireIds.has(wId);
+    const isWarn = !isErr && warningWireIds.has(wId);
+    g.classList.toggle('wire-fault-error', isErr);
+    g.classList.toggle('wire-fault-warning', isWarn);
+    g.classList.toggle('is-fault-focused', Boolean(activeFocusedFault && focusedWireIds.has(wId)));
+  });
+}
+
+/**
  * Selects a jumper wire by ID and updates visual highlight classes.
  */
 export function selectWire(wireId) {
@@ -260,9 +301,10 @@ function computeWireGeometry(x1, y1, x2, y2, bend) {
   return { visD, hitD, mx: mid.x, my: mid.y };
 }
 
-function applyWireGeometryToDom(geom, hitPath, visPath, handleHit, handleVis) {
+function applyWireGeometryToDom(geom, hitPath, visPath, faultPath, handleHit, handleVis) {
   hitPath.setAttribute('d', geom.hitD);
   visPath.setAttribute('d', geom.visD);
+  if (faultPath) faultPath.setAttribute('d', geom.visD);
   handleHit.setAttribute('cx', geom.mx);
   handleHit.setAttribute('cy', geom.my);
   handleVis.setAttribute('cx', geom.mx);
@@ -309,7 +351,7 @@ function isValidEndpointDropTarget(targetEl, drag) {
 
 function applyWireDomCoordinates(domRefs, x1, y1, x2, y2, bend) {
   const geom = computeWireGeometry(x1, y1, x2, y2, bend);
-  applyWireGeometryToDom(geom, domRefs.hitPath, domRefs.visPath, domRefs.bendHandleHit, domRefs.bendHandleVis);
+  applyWireGeometryToDom(geom, domRefs.hitPath, domRefs.visPath, domRefs.faultPath, domRefs.bendHandleHit, domRefs.bendHandleVis);
   domRefs.cap1.setAttribute('cx', x1);
   domRefs.cap1.setAttribute('cy', y1);
   domRefs.cap2.setAttribute('cx', x2);
@@ -513,6 +555,11 @@ export function renderWires() {
       class: 'jumper-wire-vis'
     });
 
+    const faultPath = createSvgEl('path', {
+      d: geom.visD,
+      class: 'jumper-wire-fault'
+    });
+
     const cap1 = createSvgEl('circle', {
       cx: x1,
       cy: y1,
@@ -562,6 +609,7 @@ export function renderWires() {
       group: g,
       hitPath,
       visPath,
+      faultPath,
       cap1,
       cap2,
       fromHandleHit: fromHandle.hit,
@@ -649,7 +697,7 @@ export function renderWires() {
       pushSnapshot();
       w.bend = { dx: 0, dy: 0 };
       const resetGeom = computeWireGeometry(x1, y1, x2, y2, w.bend);
-      applyWireGeometryToDom(resetGeom, hitPath, visPath, handleHit, handleVis);
+      applyWireGeometryToDom(resetGeom, hitPath, visPath, faultPath, handleHit, handleVis);
       setStatus('Wire bend reset.');
     });
 
@@ -690,7 +738,7 @@ export function renderWires() {
         dy: activeDrag.startBendDy + deltaY
       };
       const updatedGeom = computeWireGeometry(x1, y1, x2, y2, w.bend);
-      applyWireGeometryToDom(updatedGeom, hitPath, visPath, handleHit, handleVis);
+      applyWireGeometryToDom(updatedGeom, hitPath, visPath, faultPath, handleHit, handleVis);
     });
 
     handleWrap.addEventListener('pointerup', (e) => {
@@ -717,12 +765,13 @@ export function renderWires() {
 
       w.bend = { dx: activeDrag.startBendDx, dy: activeDrag.startBendDy };
       const restoredGeom = computeWireGeometry(x1, y1, x2, y2, w.bend);
-      applyWireGeometryToDom(restoredGeom, hitPath, visPath, handleHit, handleVis);
+      applyWireGeometryToDom(restoredGeom, hitPath, visPath, faultPath, handleHit, handleVis);
       activeDrag = null;
     });
 
     g.appendChild(hitPath);
     g.appendChild(visPath);
+    g.appendChild(faultPath);
     g.appendChild(cap1);
     g.appendChild(cap2);
     g.appendChild(fromHandle.wrap);
@@ -730,4 +779,6 @@ export function renderWires() {
     g.appendChild(handleWrap);
     svg.appendChild(g);
   });
+
+  syncWireFaultVisuals();
 }

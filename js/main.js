@@ -5,7 +5,7 @@
 import { state, generateId } from './state.js';
 import { pushSnapshot, undo, redo } from './history.js';
 import { evaluateCircuit, onEvaluate } from './engine.js';
-import { initBreadboards, renderPlacedICs } from './ui-breadboard.js';
+import { initBreadboards, renderPlacedICs, updateFaultVisuals } from './ui-breadboard.js';
 import {
   bindTerminalListeners,
   cancelEndpointDrag,
@@ -26,7 +26,8 @@ import {
   resetDataSwitches,
   populatePresetSelect,
   resetPresetSelect,
-  setStatus
+  setStatus,
+  clearFaultFocus
 } from './ui-panel.js';
 import { LAB_PRESETS, getPresetById } from './presets.js';
 
@@ -226,6 +227,7 @@ function bindKeyboardShortcuts() {
       if (clearSelectedIc()) {
         setStatus('IC placement cancelled.');
       }
+      clearFaultFocus();
     }
   });
 }
@@ -261,11 +263,13 @@ window.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('click', () => {
     if (consumeIgnoredBoardClick()) return;
     clearSelectedWire();
+    clearFaultFocus();
   });
 
   window.addEventListener('resize', () => {
     renderPlacedICs();
     renderWires();
+    updateFaultVisuals();
   });
 
   restartClockTimer();

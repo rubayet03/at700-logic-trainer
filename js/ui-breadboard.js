@@ -313,17 +313,219 @@ export function hideIcTooltip() {
  * Updates visual power/fault borders and live tooltip on rendered DIP-14 ICs.
  */
 export function updateIcPowerVisuals() {
+  const errorIcIds = new Set();
+  for (const f of state.faults || []) {
+    if (f.severity === 'error' && (f.type === 'REVERSED_POWER' || f.type === 'OSCILLATION')) {
+      for (const icId of f.icIds || []) {
+        errorIcIds.add(icId);
+      }
+    }
+  }
+
   document.querySelectorAll('.dip-ic').forEach(el => {
     const icId = el.dataset.icId;
     const pwr = state.icPowerStatus.get(icId);
     el.classList.toggle('ic-powered', Boolean(pwr && pwr.isActive));
-    el.classList.toggle('ic-fault', Boolean(pwr && pwr.isReversed));
+    el.classList.toggle('ic-fault', Boolean((pwr && pwr.isReversed) || errorIcIds.has(icId)));
 
     if (hoveredIcId === icId) {
       const ic = state.ics.find(item => item.id === icId);
       if (ic) showIcTooltip(ic, el);
     }
   });
+}
+
+function getIcPinHoleElement(ic, pinNumber) {
+  if (!ic) return null;
+  if (pinNumber >= 1 && pinNumber <= 7) {
+    const col = ic.startCol + (pinNumber - 1);
+    return document.querySelector(`.bb-hole[data-board="${ic.boardIdx}"][data-row="E"][data-col="${col}"]`);
+  }
+  const col = ic.startCol + (14 - pinNumber);
+  return document.querySelector(`.bb-hole[data-board="${ic.boardIdx}"][data-row="F"][data-col="${col}"]`);
+}
+
+function resolveFaultAnchorPosition(fault, fpRect, icById) {
+  if (fault.anchorPinRef) {
+    const { icId, pin } = fault.anchorPinRef;
+    const legEl = document.querySelector(`.dip-pin-leg[data-ic-id="${icId}"][data-pin="${pin}"]`);
+    const ic = icById.get(icId);
+    const holeEl = getIcPinHoleElement(ic, pin);
+    const targetEl = holeEl || legEl;
+    if (targetEl) {
+      const r = targetEl.getBoundingClientRect();
+      const isBottomPin = pin >= 1 && pin <= 7;
+      return {
+        x: (r.left + r.width / 2) - fpRect.left,
+        y: isBottomPin ? (r.bottom - fpRect.top + 6) : (r.top - fpRect.top - 6),
+        isBelow: isBottomPin
+      };
+    }
+  }
+
+  if (fault.anchorIcId) {
+    const chipEl = document.querySelector(`.dip-ic[data-ic-id="${fault.anchorIcId}"]`);
+    if (chipEl) {
+      const r = chipEl.getBoundingClientRect();
+      return {
+        x: (r.left + r.width / 2) - fpRect.left,
+        y: r.top - fpRect.top - 8,
+        isBelow: false
+      };
+    }
+  }
+
+  let terminalEl = null;
+  if (fault.anchorElId) {
+    terminalEl = document.querySelector(`[data-uid="${fault.anchorElId}"]`);
+  }
+  if (!terminalEl && fault.anchorNodeId) {
+    terminalEl = document.querySelector(`[data-node="${fault.anchorNodeId}"]`);
+  }
+  if (terminalEl) {
+    const r = terminalEl.getBoundingClientRect();
+    return {
+      x: (r.left + r.width / 2) - fpRect.left,
+      y: r.top - fpRect.top - 7,
+      isBelow: false
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Renders pulsing error/warning rings on offending holes, sockets, and IC pin legs,
+ * plus compact floating inline callout badges inside #fault-badges-layer.
+ */
+export function updateFaultVisuals() {
+  document.querySelectorAll('.bb-hole.hole-fault-error, .bb-hole.hole-fault-warning, .bb-hole.is-fault-dimmed, .socket.hole-fault-error, .socket.hole-fault-warning, .socket.is-fault-dimmed')
+    .forEach(el => {
+      el.classList.remove('hole-fault-error', 'hole-fault-warning', 'is-fault-dimmed');
+    });
+
+  document.querySelectorAll('.dip-pin-leg.pin-fault-error, .dip-pin-leg.pin-fault-warning')
+    .forEach(el => {
+      el.classList.remove('pin-fault-error', 'pin-fault-warning');
+    });
+
+  const badgesLayer = document.getElementById('fault-badges-layer');
+  if (badgesLayer) badgesLayer.innerHTML = '';
+
+  const faults = state.faults || [];
+  if (faults.length === 0) return;
+
+  const icById = new Map(state.ics.map(ic => [ic.id, ic]));
+  const activeFocusedFault = state.focusedFaultId
+    ? faults.find(f => f.id === state.focusedFaultId) || null
+    : null;
+
+  const elSeverity = new Map();
+  const focusedEls = new Set();
+  const legSeverity = new Map();
+
+  const markElement = (el, severity, isFocused) => {
+    if (!el) return;
+    const prev = elSeverity.get(el);
+    if (prev !== 'error') {
+      elSeverity.set(el, severity);
+    }
+    if (isFocused) focusedEls.add(el);
+  };
+
+  const markLeg = (legEl, severity) => {
+    if (!legEl) return;
+    const prev = legSeverity.get(legEl);
+    if (prev !== 'error') {
+      legSeverity.set(legEl, severity);
+    }
+  };
+
+  for (const f of faults) {
+    const isFocused = Boolean(activeFocusedFault && f.id === activeFocusedFault.id);
+    const hasElTargets = (f.elIds && f.elIds.length > 0) || (f.pinRefs && f.pinRefs.length > 0);
+
+    for (const elId of f.elIds || []) {
+      const el = document.querySelector(`[data-uid="${elId}"]`);
+      markElement(el, f.severity, isFocused);
+    }
+
+    for (const ref of f.pinRefs || []) {
+      const legEl = document.querySelector(`.dip-pin-leg[data-ic-id="${ref.icId}"][data-pin="${ref.pin}"]`);
+      markLeg(legEl, f.severity);
+      const holeEl = getIcPinHoleElement(icById.get(ref.icId), ref.pin);
+      markElement(holeEl, f.severity, isFocused);
+    }
+
+    if (!hasElTargets && f.nodeIds) {
+      for (const nodeId of f.nodeIds) {
+        const el = document.querySelector(`[data-node="${nodeId}"]`);
+        markElement(el, f.severity, isFocused);
+      }
+    }
+  }
+
+  elSeverity.forEach((severity, el) => {
+    el.classList.add(severity === 'error' ? 'hole-fault-error' : 'hole-fault-warning');
+    if (activeFocusedFault && !focusedEls.has(el)) {
+      el.classList.add('is-fault-dimmed');
+    }
+  });
+
+  legSeverity.forEach((severity, legEl) => {
+    legEl.classList.add(severity === 'error' ? 'pin-fault-error' : 'pin-fault-warning');
+  });
+
+  if (!badgesLayer) return;
+  const faceplate = document.getElementById('faceplate');
+  if (!faceplate) return;
+  const fpRect = faceplate.getBoundingClientRect();
+
+  // Prioritize focused fault, then error faults, then warning faults (cap at 3)
+  const MAX_VISIBLE_BADGES = 3;
+  const ordered = [];
+  if (activeFocusedFault) ordered.push(activeFocusedFault);
+  for (const f of faults) {
+    if (f.severity === 'error' && (!activeFocusedFault || f.id !== activeFocusedFault.id)) {
+      ordered.push(f);
+    }
+  }
+  for (const f of faults) {
+    if (f.severity !== 'error' && (!activeFocusedFault || f.id !== activeFocusedFault.id)) {
+      ordered.push(f);
+    }
+  }
+
+  const placedCoords = [];
+  let shown = 0;
+
+  for (const f of ordered) {
+    if (shown >= MAX_VISIBLE_BADGES) break;
+    const pos = resolveFaultAnchorPosition(f, fpRect, icById);
+    if (!pos) continue;
+
+    const clampedX = Math.max(58, Math.min(fpRect.width - 58, pos.x));
+    let finalY = pos.y;
+
+    for (const prev of placedCoords) {
+      if (Math.abs(clampedX - prev.x) < 105 && Math.abs(finalY - prev.y) < 22) {
+        finalY += pos.isBelow ? 20 : -20;
+      }
+    }
+    placedCoords.push({ x: clampedX, y: finalY });
+
+    const badge = document.createElement('div');
+    badge.className = `fault-badge fault-badge-${f.severity}`;
+    if (pos.isBelow) badge.classList.add('is-below');
+    if (activeFocusedFault) {
+      badge.classList.add(f.id === activeFocusedFault.id ? 'is-focused' : 'is-fault-dimmed');
+    }
+    badge.style.left = `${clampedX}px`;
+    badge.style.top = `${finalY}px`;
+    badge.textContent = f.shortLabel;
+    badgesLayer.appendChild(badge);
+    shown++;
+  }
 }
 
 /**
@@ -377,11 +579,15 @@ export function renderPlacedICs() {
 
       const topLeg = document.createElement('div');
       topLeg.className = 'dip-pin-leg dip-pin-leg-top';
+      topLeg.dataset.icId = ic.id;
+      topLeg.dataset.pin = String(14 - p);
       topLeg.style.left = `${centerX}px`;
       chip.appendChild(topLeg);
 
       const botLeg = document.createElement('div');
       botLeg.className = 'dip-pin-leg dip-pin-leg-bot';
+      botLeg.dataset.icId = ic.id;
+      botLeg.dataset.pin = String(p + 1);
       botLeg.style.left = `${centerX}px`;
       chip.appendChild(botLeg);
     }
