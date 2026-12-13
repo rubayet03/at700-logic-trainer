@@ -14,6 +14,7 @@ const BEND_DRAG_THRESHOLD_PX = 3;
 const CURVE_ARC_STEPS = 32;
 
 let ignoreNextBoardClick = false;
+let activeEndpointDrag = null;
 
 function suppressNextDocumentClick() {
   ignoreNextBoardClick = true;
@@ -268,10 +269,214 @@ function applyWireGeometryToDom(geom, hitPath, visPath, handleHit, handleVis) {
   handleVis.setAttribute('cy', geom.my);
 }
 
+function getElementCenterInFaceplate(el, fpRect) {
+  const r = el.getBoundingClientRect();
+  return {
+    x: (r.left + r.width / 2) - fpRect.left,
+    y: (r.top + r.height / 2) - fpRect.top
+  };
+}
+
+function clearEndpointDropHighlight() {
+  if (!activeEndpointDrag) return;
+  if (activeEndpointDrag.hoveredNodeId) {
+    highlightStrip(activeEndpointDrag.hoveredNodeId, false);
+    activeEndpointDrag.hoveredNodeId = null;
+  }
+  if (activeEndpointDrag.hoveredTargetEl) {
+    activeEndpointDrag.hoveredTargetEl.classList.remove('wire-drop-target');
+    activeEndpointDrag.hoveredTargetEl = null;
+  }
+}
+
+function setEndpointDropHighlight(targetEl) {
+  if (!activeEndpointDrag || activeEndpointDrag.hoveredTargetEl === targetEl) return;
+  clearEndpointDropHighlight();
+  if (!targetEl) return;
+  activeEndpointDrag.hoveredTargetEl = targetEl;
+  targetEl.classList.add('wire-drop-target');
+  if (targetEl.classList.contains('bb-hole') && targetEl.dataset.node) {
+    activeEndpointDrag.hoveredNodeId = targetEl.dataset.node;
+    highlightStrip(targetEl.dataset.node, true);
+  }
+}
+
+function isValidEndpointDropTarget(targetEl, drag) {
+  if (!targetEl || !targetEl.dataset.node || !targetEl.dataset.uid) return false;
+  return (
+    targetEl.dataset.node !== drag.origNode &&
+    targetEl.dataset.uid !== drag.fixedElId &&
+    targetEl.dataset.node !== drag.fixedNode
+  );
+}
+
+function applyWireDomCoordinates(domRefs, x1, y1, x2, y2, bend) {
+  const geom = computeWireGeometry(x1, y1, x2, y2, bend);
+  applyWireGeometryToDom(geom, domRefs.hitPath, domRefs.visPath, domRefs.bendHandleHit, domRefs.bendHandleVis);
+  domRefs.cap1.setAttribute('cx', x1);
+  domRefs.cap1.setAttribute('cy', y1);
+  domRefs.cap2.setAttribute('cx', x2);
+  domRefs.cap2.setAttribute('cy', y2);
+  domRefs.fromHandleHit.setAttribute('cx', x1);
+  domRefs.fromHandleHit.setAttribute('cy', y1);
+  domRefs.fromHandleVis.setAttribute('cx', x1);
+  domRefs.fromHandleVis.setAttribute('cy', y1);
+  domRefs.toHandleHit.setAttribute('cx', x2);
+  domRefs.toHandleHit.setAttribute('cy', y2);
+  domRefs.toHandleVis.setAttribute('cx', x2);
+  domRefs.toHandleVis.setAttribute('cy', y2);
+}
+
+function createEndpointHandle(x, y, color, endpointKey) {
+  const wrap = createSvgEl('g', {
+    class: 'wire-endpoint-handle-wrap',
+    'data-endpoint': endpointKey
+  });
+  const hit = createSvgEl('circle', {
+    cx: x,
+    cy: y,
+    r: 9,
+    class: 'wire-endpoint-handle-hit'
+  });
+  const vis = createSvgEl('circle', {
+    cx: x,
+    cy: y,
+    r: 5,
+    fill: color,
+    class: 'wire-endpoint-handle'
+  });
+  wrap.appendChild(hit);
+  wrap.appendChild(vis);
+  return { wrap, hit, vis };
+}
+
+function cleanupEndpointDrag(restoreGeometry = false) {
+  if (!activeEndpointDrag) return;
+  const drag = activeEndpointDrag;
+  window.removeEventListener('pointermove', handleEndpointPointerMove);
+  window.removeEventListener('pointerup', handleEndpointPointerUp);
+  window.removeEventListener('pointercancel', handleEndpointPointerCancel);
+
+  clearEndpointDropHighlight();
+
+  const svg = document.getElementById('wire-layer');
+  if (svg) svg.classList.remove('is-dragging-wire');
+  drag.domRefs.group.classList.remove('is-active-drag');
+  drag.grabbedVis.classList.remove('is-grabbed');
+
+  if (restoreGeometry) {
+    applyWireDomCoordinates(
+      drag.domRefs,
+      drag.origX1,
+      drag.origY1,
+      drag.origX2,
+      drag.origY2,
+      drag.origBend
+    );
+  }
+  activeEndpointDrag = null;
+}
+
+/**
+ * Cancels any active wire endpoint drag and snaps the wire back without recording history.
+ * Returns true if an endpoint drag was active and cancelled.
+ */
+export function cancelEndpointDrag() {
+  if (!activeEndpointDrag) return false;
+  cleanupEndpointDrag(true);
+  return true;
+}
+
+function handleEndpointPointerMove(e) {
+  const drag = activeEndpointDrag;
+  if (!drag || e.pointerId !== drag.pointerId) return;
+
+  if (!drag.movedPastThreshold) {
+    if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < BEND_DRAG_THRESHOLD_PX) {
+      return;
+    }
+    drag.movedPastThreshold = true;
+  }
+
+  const fpRect = drag.faceplate.getBoundingClientRect();
+  const hitEl = document.elementFromPoint(e.clientX, e.clientY);
+  const targetEl = hitEl ? hitEl.closest('.bb-hole, .socket') : null;
+
+  let tipX;
+  let tipY;
+  if (isValidEndpointDropTarget(targetEl, drag)) {
+    setEndpointDropHighlight(targetEl);
+    const center = getElementCenterInFaceplate(targetEl, fpRect);
+    tipX = center.x;
+    tipY = center.y;
+  } else {
+    clearEndpointDropHighlight();
+    tipX = e.clientX - fpRect.left;
+    tipY = e.clientY - fpRect.top;
+  }
+
+  const zeroBend = { dx: 0, dy: 0 };
+  if (drag.endpointKey === 'from') {
+    applyWireDomCoordinates(drag.domRefs, tipX, tipY, drag.fixedX, drag.fixedY, zeroBend);
+  } else {
+    applyWireDomCoordinates(drag.domRefs, drag.fixedX, drag.fixedY, tipX, tipY, zeroBend);
+  }
+}
+
+function handleEndpointPointerUp(e) {
+  const drag = activeEndpointDrag;
+  if (!drag || e.pointerId !== drag.pointerId) return;
+
+  suppressNextDocumentClick();
+
+  const hitEl = document.elementFromPoint(e.clientX, e.clientY);
+  const targetEl = hitEl ? hitEl.closest('.bb-hole, .socket') : null;
+
+  if (!drag.movedPastThreshold || !isValidEndpointDropTarget(targetEl, drag)) {
+    const didMove = drag.movedPastThreshold;
+    cleanupEndpointDrag(true);
+    if (didMove) {
+      setStatus('Wire endpoint returned to original pin.');
+    }
+    return;
+  }
+
+  const { wireObj, endpointKey, preDragSnapshot } = drag;
+  const newNode = targetEl.dataset.node;
+  const newElId = targetEl.dataset.uid;
+  const targetLabel = targetEl.title ? targetEl.title.split('•')[0].trim() : newNode;
+
+  cleanupEndpointDrag(false);
+  pushSnapshot(preDragSnapshot);
+
+  if (endpointKey === 'from') {
+    wireObj.fromNode = newNode;
+    wireObj.fromElId = newElId;
+  } else {
+    wireObj.toNode = newNode;
+    wireObj.toElId = newElId;
+  }
+  wireObj.bend = { dx: 0, dy: 0 };
+
+  renderWires();
+  const result = evaluateCircuit();
+  if (!result.shortCircuit) {
+    setStatus(`Moved wire endpoint to [${targetLabel}].`);
+  }
+}
+
+function handleEndpointPointerCancel(e) {
+  const drag = activeEndpointDrag;
+  if (!drag || e.pointerId !== drag.pointerId) return;
+  cleanupEndpointDrag(true);
+}
+
 /**
  * Renders all active jumper wires as Quadratic Bézier curves in #wire-layer.
  */
 export function renderWires() {
+  cancelEndpointDrag();
+
   const svg = document.getElementById('wire-layer');
   const faceplate = document.getElementById('faceplate');
   const fpRect = faceplate.getBoundingClientRect();
@@ -283,13 +488,12 @@ export function renderWires() {
     const elB = document.querySelector(`[data-uid="${w.toElId}"]`);
     if (!elA || !elB) return;
 
-    const rA = elA.getBoundingClientRect();
-    const rB = elB.getBoundingClientRect();
-
-    const x1 = (rA.left + rA.width / 2) - fpRect.left;
-    const y1 = (rA.top + rA.height / 2) - fpRect.top;
-    const x2 = (rB.left + rB.width / 2) - fpRect.left;
-    const y2 = (rB.top + rB.height / 2) - fpRect.top;
+    const p1 = getElementCenterInFaceplate(elA, fpRect);
+    const p2 = getElementCenterInFaceplate(elB, fpRect);
+    const x1 = p1.x;
+    const y1 = p1.y;
+    const x2 = p2.x;
+    const y2 = p2.y;
 
     const geom = computeWireGeometry(x1, y1, x2, y2, w.bend);
 
@@ -329,6 +533,9 @@ export function renderWires() {
       class: 'jumper-wire-cap'
     });
 
+    const fromHandle = createEndpointHandle(x1, y1, w.color, 'from');
+    const toHandle = createEndpointHandle(x2, y2, w.color, 'to');
+
     const handleWrap = createSvgEl('g', {
       class: 'wire-bend-handle-wrap'
     });
@@ -350,6 +557,72 @@ export function renderWires() {
 
     handleWrap.appendChild(handleHit);
     handleWrap.appendChild(handleVis);
+
+    const domRefs = {
+      group: g,
+      hitPath,
+      visPath,
+      cap1,
+      cap2,
+      fromHandleHit: fromHandle.hit,
+      fromHandleVis: fromHandle.vis,
+      toHandleHit: toHandle.hit,
+      toHandleVis: toHandle.vis,
+      bendHandleHit: handleHit,
+      bendHandleVis: handleVis
+    };
+
+    const bindEndpointHandle = (handle, endpointKey) => {
+      handle.wrap.addEventListener('click', (e) => {
+        e.stopPropagation();
+      });
+
+      handle.wrap.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || state.pendingSocketEl || state.probeMode) return;
+        e.preventDefault();
+        e.stopPropagation();
+
+        cancelEndpointDrag();
+        selectWire(w.id);
+
+        const isFrom = endpointKey === 'from';
+        svg.classList.add('is-dragging-wire');
+        g.classList.add('is-active-drag');
+        handle.vis.classList.add('is-grabbed');
+
+        activeEndpointDrag = {
+          pointerId: e.pointerId,
+          startX: e.clientX,
+          startY: e.clientY,
+          movedPastThreshold: false,
+          wireObj: w,
+          endpointKey,
+          origNode: isFrom ? w.fromNode : w.toNode,
+          fixedNode: isFrom ? w.toNode : w.fromNode,
+          fixedElId: isFrom ? w.toElId : w.fromElId,
+          fixedX: isFrom ? x2 : x1,
+          fixedY: isFrom ? y2 : y1,
+          origX1: x1,
+          origY1: y1,
+          origX2: x2,
+          origY2: y2,
+          origBend: w.bend ? { dx: w.bend.dx, dy: w.bend.dy } : { dx: 0, dy: 0 },
+          preDragSnapshot: captureCircuitSnapshot(),
+          domRefs,
+          grabbedVis: handle.vis,
+          faceplate,
+          hoveredTargetEl: null,
+          hoveredNodeId: null
+        };
+
+        window.addEventListener('pointermove', handleEndpointPointerMove);
+        window.addEventListener('pointerup', handleEndpointPointerUp);
+        window.addEventListener('pointercancel', handleEndpointPointerCancel);
+      });
+    };
+
+    bindEndpointHandle(fromHandle, 'from');
+    bindEndpointHandle(toHandle, 'to');
 
     // Right-click anywhere on the wire (path or handle) deletes it immediately
     g.addEventListener('contextmenu', (e) => {
@@ -453,6 +726,8 @@ export function renderWires() {
     g.appendChild(visPath);
     g.appendChild(cap1);
     g.appendChild(cap2);
+    g.appendChild(fromHandle.wrap);
+    g.appendChild(toHandle.wrap);
     g.appendChild(handleWrap);
     svg.appendChild(g);
   });

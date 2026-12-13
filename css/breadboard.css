@@ -432,13 +432,27 @@
   transition: opacity 0.12s ease;
 }
 
-#wire-layer.is-routing {
+#wire-layer.is-routing,
+#wire-layer.is-dragging-wire .wire-group:not(.is-active-drag) {
   opacity: 0.35;
 }
 
+#wire-layer.is-dragging-wire .wire-group.is-active-drag {
+  opacity: 1;
+}
+
 #wire-layer.is-routing .jumper-wire-hit,
-#wire-layer.is-routing .wire-bend-handle-wrap {
+#wire-layer.is-routing .wire-bend-handle-wrap,
+#wire-layer.is-routing .wire-endpoint-handle-wrap,
+#wire-layer.is-dragging-wire .jumper-wire-hit,
+#wire-layer.is-dragging-wire .wire-bend-handle-wrap,
+#wire-layer.is-dragging-wire .wire-endpoint-handle-wrap {
   pointer-events: none !important;
+}
+
+#wire-layer.is-routing .wire-endpoint-handle-wrap,
+#wire-layer.is-dragging-wire .wire-bend-handle-wrap {
+  opacity: 0 !important;
 }
 
 .jumper-wire-hit {
@@ -512,4 +526,61 @@
   transform: scale(1.22);
   stroke: #ffffff;
   stroke-width: 2px;
+}
+
+/* Wire Endpoint Grab Handles */
+.wire-endpoint-handle-wrap {
+  opacity: 0;
+  pointer-events: none;
+  cursor: grab;
+  touch-action: none;
+  transition: opacity 0.12s ease;
+}
+
+.wire-group:hover .wire-endpoint-handle-wrap,
+.wire-group.is-selected .wire-endpoint-handle-wrap,
+.wire-group.is-active-drag .wire-endpoint-handle-wrap {
+  opacity: 1;
+  pointer-events: all;
+}
+
+.wire-group.is-active-drag .wire-endpoint-handle-wrap {
+  cursor: grabbing;
+}
+
+.wire-endpoint-handle-hit {
+  fill: transparent;
+  pointer-events: inherit;
+}
+
+.wire-endpoint-handle {
+  stroke: #fde047;
+  stroke-width: 1.75px;
+  filter: drop-shadow(0 0 3px rgba(250, 204, 21, 0.75));
+  pointer-events: none;
+  transition: transform 0.1s ease, stroke 0.1s ease, stroke-width 0.1s ease, filter 0.1s ease;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.wire-endpoint-handle-wrap:hover .wire-endpoint-handle,
+.wire-group.is-active-drag .wire-endpoint-handle.is-grabbed {
+  transform: scale(1.25);
+  stroke: #ffffff;
+  stroke-width: 2px;
+  filter: drop-shadow(0 0 6px rgba(250, 204, 21, 0.95));
+}
+
+/* Live drop target highlight while dragging a wire endpoint */
+.bb-hole.wire-drop-target {
+  border-color: #d97706 !important;
+  transform: scale(1.22);
+  z-index: 15;
+}
+
+.socket.wire-drop-target {
+  border-color: #fde047 !important;
+  transform: scale(1.18);
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.8);
+  z-index: 20;
 }

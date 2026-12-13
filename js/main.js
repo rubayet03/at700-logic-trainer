@@ -8,6 +8,7 @@ import { evaluateCircuit, onEvaluate } from './engine.js';
 import { initBreadboards, renderPlacedICs } from './ui-breadboard.js';
 import {
   bindTerminalListeners,
+  cancelEndpointDrag,
   cancelPendingWire,
   clearSelectedWire,
   consumeIgnoredBoardClick,
@@ -184,7 +185,11 @@ function bindKeyboardShortcuts() {
         performRedo();
         return;
       }
-      // Action Guard: cancel pending wire before popping undo stack
+      // Action Guard: cancel active endpoint drag or pending wire before popping undo stack
+      if (cancelEndpointDrag()) {
+        setStatus('Wire endpoint move cancelled.');
+        return;
+      }
       if (cancelPendingWire()) {
         setStatus('Pending wire cancelled.');
         return;
@@ -208,6 +213,10 @@ function bindKeyboardShortcuts() {
     }
 
     if (e.key === 'Escape') {
+      if (cancelEndpointDrag()) {
+        setStatus('Wire endpoint move cancelled.');
+        return;
+      }
       if (cancelPendingWire()) {
         setStatus('Wire cancelled.');
       }
