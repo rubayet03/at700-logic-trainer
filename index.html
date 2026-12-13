@@ -18,15 +18,15 @@
 
   <!-- TOP WORKBENCH TOOLBAR -->
   <header class="workbench-toolbar" aria-label="Workbench Controls">
+    <!-- Row 1: Minimal Header Line -->
     <div class="toolbar-brand">
-      <div class="brand-dot" aria-hidden="true"></div>
       <span class="brand-title">AT-700 LAB BENCH</span>
-      <span class="toolbar-hint">Click two sockets/holes to wire &bull; Click wire to delete &bull; Drag 74xx ICs onto trench</span>
+      <span class="toolbar-hint">Click holes to wire &middot; Right-click wire to delete &middot; Drag ICs to trench</span>
     </div>
 
-    <!-- 74xx DIP-14 IC Tray -->
-    <div id="ic-tray" class="toolbar-group ic-tray-group" role="group" aria-label="74xx DIP-14 IC Tray">
-      <span class="toolbar-group-label toolbar-group-label-amber">74xx ICs:</span>
+    <!-- Row 2: 74xx DIP-14 IC Tray -->
+    <div id="ic-tray" class="ic-tray-row" role="group" aria-label="74xx DIP-14 IC Tray">
+      <span class="toolbar-group-label">74xx ICs</span>
       <button type="button" data-ic="7400" class="ic-tray-btn" title="Drag onto breadboard (Quad 2-Input NAND)">7400 <span class="ic-gate-tag">NAND</span></button>
       <button type="button" data-ic="7402" class="ic-tray-btn" title="Drag onto breadboard (Quad 2-Input NOR)">7402 <span class="ic-gate-tag">NOR</span></button>
       <button type="button" data-ic="7404" class="ic-tray-btn" title="Drag onto breadboard (Hex Inverter)">7404 <span class="ic-gate-tag">NOT</span></button>
@@ -36,33 +36,39 @@
       <button type="button" data-ic="74266" class="ic-tray-btn" title="Drag onto breadboard (Quad 2-Input XNOR)">74266 <span class="ic-gate-tag">XNOR</span></button>
     </div>
 
-    <!-- History, Tools & Presets -->
+    <!-- Row 3: Grouped Action Row -->
     <div class="toolbar-actions">
-      <div class="history-btn-group" role="group" aria-label="Undo and Redo">
-        <button type="button" id="btn-undo" class="tool-btn tool-btn-history" title="Undo (Ctrl+Z)" disabled>&#8630; Undo</button>
-        <button type="button" id="btn-redo" class="tool-btn tool-btn-history" title="Redo (Ctrl+Y / Ctrl+Shift+Z)" disabled>Redo &#8631;</button>
+      <div class="toolbar-action-group" role="group" aria-label="Undo and Redo">
+        <button type="button" id="btn-undo" class="tool-btn" title="Undo (Ctrl+Z)" disabled>&#8630; Undo</button>
+        <button type="button" id="btn-redo" class="tool-btn" title="Redo (Ctrl+Y / Ctrl+Shift+Z)" disabled>Redo &#8631;</button>
       </div>
-      <button type="button" id="btn-probe-mode" class="tool-btn tool-btn-probe" title="Toggle Logic Probe Mode: click any pin or hole to measure voltage &amp; logic state">
-        <span>&#9889;</span> Logic Probe: <span id="probe-mode-label">OFF</span>
-      </button>
-      <select id="preset-select" class="tool-btn tool-btn-preset preset-select" aria-label="Load Lab Preset" title="Load pre-wired DLD Lab Experiment (02–09)">
-        <option value="">Load Lab Preset...</option>
-      </select>
-      <div class="io-btn-group" role="group" aria-label="Circuit File Export and Import">
-        <button type="button" id="btn-export" class="tool-btn tool-btn-io" title="Export circuit layout to a portable .json file">
-          &#8681; Export
+
+      <span class="toolbar-divider" aria-hidden="true"></span>
+
+      <div class="toolbar-action-group" role="group" aria-label="Probe and Lab Presets">
+        <button type="button" id="btn-probe-mode" class="tool-btn tool-btn-probe" title="Toggle Logic Probe Mode: click any pin or hole to measure voltage &amp; logic state">
+          <span class="probe-dot" aria-hidden="true"></span>
+          <span>Logic Probe: <span id="probe-mode-label">OFF</span></span>
         </button>
-        <button type="button" id="btn-import" class="tool-btn tool-btn-io" title="Import a saved .json circuit file">
-          &#8679; Import
-        </button>
+        <select id="preset-select" class="tool-btn preset-select" aria-label="Load Lab Preset" title="Load pre-wired DLD Lab Experiment (02–09)">
+          <option value="">Load Lab Preset...</option>
+        </select>
+      </div>
+
+      <span class="toolbar-divider" aria-hidden="true"></span>
+
+      <div class="toolbar-action-group" role="group" aria-label="Circuit File Export and Import">
+        <button type="button" id="btn-export" class="tool-btn" title="Export circuit layout to a portable .json file">Export</button>
+        <button type="button" id="btn-import" class="tool-btn" title="Import a saved .json circuit file">Import</button>
         <input type="file" id="import-file-input" accept=".json,application/json" hidden />
       </div>
-      <button type="button" id="btn-clear-wires" class="tool-btn tool-btn-neutral">
-        Clear Wires
-      </button>
-      <button type="button" id="btn-reset-board" class="tool-btn tool-btn-danger">
-        Reset
-      </button>
+
+      <span class="toolbar-divider" aria-hidden="true"></span>
+
+      <div class="toolbar-action-group" role="group" aria-label="Board Cleanup">
+        <button type="button" id="btn-clear-wires" class="tool-btn">Clear Wires</button>
+        <button type="button" id="btn-reset-board" class="tool-btn tool-btn-danger">Reset</button>
+      </div>
     </div>
   </header>
 
