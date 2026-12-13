@@ -5,6 +5,7 @@
 import { state } from './state.js';
 import { evaluateCircuit } from './engine.js';
 import { onHistoryChange } from './history.js';
+import { scheduleAutosave } from './storage.js';
 import { updateIcPowerVisuals, updateFaultVisuals } from './ui-breadboard.js';
 import { syncWireFaultVisuals } from './ui-wires.js';
 
@@ -179,6 +180,7 @@ export function initDataSwitches() {
       swEl.setAttribute('data-state', String(state.dataSwitches[i]));
       swEl.setAttribute('aria-checked', String(Boolean(state.dataSwitches[i])));
       evaluateCircuit();
+      scheduleAutosave(state);
     };
     swEl.addEventListener('click', toggle);
     swEl.addEventListener('keydown', (e) => {
@@ -366,17 +368,57 @@ export function syncPowerSwitchUI() {
 }
 
 /**
+ * Syncs all 8 Data Switches DOM states with state.dataSwitches.
+ */
+export function syncDataSwitchesUI() {
+  for (let i = 0; i < 8; i++) {
+    const val = state.dataSwitches[i] ? 1 : 0;
+    const swEl = document.getElementById(`data-sw-${i}`);
+    if (swEl) {
+      swEl.setAttribute('data-state', String(val));
+      swEl.setAttribute('aria-checked', String(Boolean(val)));
+    }
+  }
+}
+
+/**
+ * Syncs Level Switches 0 & 1 DOM states with state.levelSwitches.
+ */
+export function syncLevelSwitchesUI() {
+  [0, 1].forEach(idx => {
+    const val = state.levelSwitches[idx] ? 1 : 0;
+    const sw = document.getElementById(`lvl-sw-${idx}`);
+    if (sw) {
+      sw.setAttribute('data-state', String(val));
+      sw.setAttribute('aria-checked', String(Boolean(val)));
+    }
+  });
+}
+
+/**
+ * Syncs the active wire color button highlight with state.selectedWireColor.
+ */
+export function syncWireColorUI() {
+  const options = Array.from(document.querySelectorAll('.wire-color-option[data-color]'));
+  const hasMatch = options.some(btn => btn.dataset.color.toLowerCase() === String(state.selectedWireColor).toLowerCase());
+  if (!hasMatch && options.length > 0) {
+    state.selectedWireColor = options[0].dataset.color;
+  }
+  options.forEach(btn => {
+    const isActive = btn.dataset.color.toLowerCase() === String(state.selectedWireColor).toLowerCase();
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-pressed', String(isActive));
+  });
+}
+
+/**
  * Resets all 8 Data Switches to 0 and syncs their DOM switch states.
  */
 export function resetDataSwitches() {
   for (let i = 0; i < 8; i++) {
     state.dataSwitches[i] = 0;
-    const swEl = document.getElementById(`data-sw-${i}`);
-    if (swEl) {
-      swEl.setAttribute('data-state', '0');
-      swEl.setAttribute('aria-checked', 'false');
-    }
   }
+  syncDataSwitchesUI();
 }
 
 /**
@@ -412,6 +454,8 @@ export function bindPanelControls({
   onClearWires,
   onResetBoard,
   onLoadPreset,
+  onExport,
+  onImportFile,
   onUndo,
   onRedo
 }) {
@@ -421,6 +465,7 @@ export function bindPanelControls({
     state.powerOn = !state.powerOn;
     syncPowerSwitchUI();
     evaluateCircuit();
+    scheduleAutosave(state);
   };
   pwrSw.addEventListener('click', togglePower);
   pwrSw.addEventListener('keydown', (e) => {
@@ -438,6 +483,7 @@ export function bindPanelControls({
       sw.setAttribute('data-state', String(state.levelSwitches[idx]));
       sw.setAttribute('aria-checked', String(Boolean(state.levelSwitches[idx])));
       evaluateCircuit();
+      scheduleAutosave(state);
     };
     sw.addEventListener('click', toggle);
     sw.addEventListener('keydown', (e) => {
@@ -503,11 +549,8 @@ export function bindPanelControls({
   wireColorOptions.forEach(btn => {
     btn.addEventListener('click', () => {
       state.selectedWireColor = btn.dataset.color;
-      wireColorOptions.forEach(b => {
-        const isActive = b === btn;
-        b.classList.toggle('active', isActive);
-        b.setAttribute('aria-pressed', String(isActive));
-      });
+      syncWireColorUI();
+      scheduleAutosave(state);
     });
   });
 
@@ -537,9 +580,32 @@ export function bindPanelControls({
     redoBtn.disabled = !canRedo;
   });
 
-  // Clear Wires, Reset Board, Lab Presets Dropdown
+  // Clear Wires, Reset Board, Export/Import & Lab Presets Dropdown
   document.getElementById('btn-clear-wires').addEventListener('click', onClearWires);
   document.getElementById('btn-reset-board').addEventListener('click', onResetBoard);
+
+  const exportBtn = document.getElementById('btn-export');
+  if (exportBtn) {
+    exportBtn.addEventListener('click', () => {
+      if (onExport) onExport();
+    });
+  }
+
+  const importBtn = document.getElementById('btn-import');
+  const importInput = document.getElementById('import-file-input');
+  if (importBtn && importInput) {
+    importBtn.addEventListener('click', () => {
+      importInput.click();
+    });
+    importInput.addEventListener('change', () => {
+      const file = importInput.files && importInput.files[0];
+      importInput.value = '';
+      if (file && onImportFile) {
+        onImportFile(file);
+      }
+    });
+  }
+
   const presetSelect = document.getElementById('preset-select');
   if (presetSelect) {
     presetSelect.addEventListener('change', () => {

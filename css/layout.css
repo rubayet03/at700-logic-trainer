@@ -164,10 +164,22 @@ body {
   gap: 8px;
 }
 
-.history-btn-group {
+.history-btn-group,
+.io-btn-group {
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+.tool-btn-io {
+  background: #27272a;
+  color: #fde68a;
+  border: 1px solid rgba(217, 178, 59, 0.48);
+}
+
+.tool-btn-io:hover {
+  background: #3f3f46;
+  border-color: var(--accent-amber);
 }
 
 .tool-btn {

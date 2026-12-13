@@ -2,9 +2,18 @@
  * AT-700 Application Bootstrap, Presets & Keyboard Shortcuts (Ctrl+Z / Ctrl+Y)
  * ============================================================================ */
 
-import { state, generateId } from './state.js';
+import { state, generateId, syncIdCounters } from './state.js';
 import { pushSnapshot, undo, redo } from './history.js';
 import { evaluateCircuit, onEvaluate } from './engine.js';
+import {
+  exportCircuitToFile,
+  parseCircuitJson,
+  hasRestorableState,
+  loadAutosave,
+  saveAutosave,
+  scheduleAutosave,
+  flushAutosave
+} from './storage.js';
 import { initBreadboards, renderPlacedICs, updateFaultVisuals } from './ui-breadboard.js';
 import {
   bindTerminalListeners,
@@ -23,6 +32,9 @@ import {
   applyEvaluationTelemetry,
   restartClockTimer,
   syncPowerSwitchUI,
+  syncDataSwitchesUI,
+  syncLevelSwitchesUI,
+  syncWireColorUI,
   resetDataSwitches,
   populatePresetSelect,
   resetPresetSelect,
@@ -40,6 +52,7 @@ function performUndo() {
   renderPlacedICs();
   renderWires();
   const result = evaluateCircuit();
+  scheduleAutosave(state);
   if (!result.shortCircuit) {
     setStatus('Undid last circuit action.');
   }
@@ -54,6 +67,7 @@ function performRedo() {
   renderPlacedICs();
   renderWires();
   const result = evaluateCircuit();
+  scheduleAutosave(state);
   if (!result.shortCircuit) {
     setStatus('Redid circuit action.');
   }
@@ -73,6 +87,7 @@ function clearAllWires() {
   resetPresetSelect();
   renderWires();
   const result = evaluateCircuit();
+  scheduleAutosave(state);
   if (!result.shortCircuit) {
     setStatus('All jumper wires cleared.');
   }
@@ -94,6 +109,7 @@ function resetEntireBoard() {
   renderPlacedICs();
   renderWires();
   evaluateCircuit();
+  scheduleAutosave(state);
   setStatus('Trainer board reset.');
 }
 
@@ -168,8 +184,99 @@ function loadLabPreset(presetId) {
 
   renderWires();
   const result = evaluateCircuit();
+  scheduleAutosave(state);
   if (!result.shortCircuit) {
     setStatus(preset.legend, preset.hint);
+  }
+}
+
+function resolveImportedTerminalId(nodeId, preferredElId) {
+  if (preferredElId) {
+    const exact = document.querySelector(`[data-uid="${preferredElId}"]`);
+    if (exact && exact.dataset.node === nodeId) {
+      return exact.dataset.uid;
+    }
+  }
+  const fallback = document.querySelector(`[data-node="${nodeId}"]`);
+  return fallback ? fallback.dataset.uid : null;
+}
+
+function applyCircuitPayload(payload) {
+  cancelEndpointDrag();
+  cancelPendingWire();
+  clearSelectedWire();
+  clearSelectedIc();
+  clearFaultFocus();
+  resetPresetSelect();
+
+  state.ics = payload.ics.map(ic => ({ ...ic }));
+  state.wires = [];
+
+  for (const w of payload.wires) {
+    const fromElId = resolveImportedTerminalId(w.fromNode, w.fromElId);
+    const toElId = resolveImportedTerminalId(w.toNode, w.toElId);
+    if (!fromElId || !toElId) continue;
+
+    state.wires.push({
+      id: w.id,
+      fromNode: w.fromNode,
+      toNode: w.toNode,
+      fromElId,
+      toElId,
+      color: w.color,
+      bend: w.bend ? { dx: w.bend.dx, dy: w.bend.dy } : { dx: 0, dy: 0 }
+    });
+  }
+
+  syncIdCounters(state.ics, state.wires);
+
+  state.powerOn = payload.panel.powerOn;
+  for (let i = 0; i < 8; i++) {
+    state.dataSwitches[i] = payload.panel.switches[i] ? 1 : 0;
+  }
+  if (payload.panel.levelSwitches) {
+    state.levelSwitches[0] = payload.panel.levelSwitches[0] ? 1 : 0;
+    state.levelSwitches[1] = payload.panel.levelSwitches[1] ? 1 : 0;
+  }
+  state.selectedWireColor = payload.panel.selectedColor;
+
+  syncPowerSwitchUI();
+  syncDataSwitchesUI();
+  syncLevelSwitchesUI();
+  syncWireColorUI();
+
+  renderPlacedICs();
+  renderWires();
+  return evaluateCircuit();
+}
+
+function handleExportCircuit() {
+  const filename = exportCircuitToFile(state);
+  const hasErrors = (state.faults || []).some(f => f.severity === 'error');
+  if (!state.shortCircuit && !hasErrors) {
+    setStatus(`Exported circuit to ${filename} (${state.ics.length} ICs, ${state.wires.length} wires).`);
+  }
+}
+
+async function handleImportCircuitFile(file) {
+  try {
+    const rawText = await file.text();
+    const parsed = parseCircuitJson(rawText);
+    if (!parsed.ok) {
+      setStatus(`Import failed: ${parsed.error}`, '', true);
+      return;
+    }
+
+    pushSnapshot();
+    const result = applyCircuitPayload(parsed.payload);
+    saveAutosave(state);
+
+    const hasErrors = (state.faults || []).some(f => f.severity === 'error');
+    if (!result.shortCircuit && !hasErrors) {
+      setStatus(`Loaded circuit: ${file.name} (${state.ics.length} ICs, ${state.wires.length} wires).`);
+    }
+  } catch {
+    setStatus('Import failed: could not read the selected file.', '', true);
   }
 }
 
@@ -254,6 +361,8 @@ window.addEventListener('DOMContentLoaded', () => {
     onClearWires: clearAllWires,
     onResetBoard: resetEntireBoard,
     onLoadPreset: loadLabPreset,
+    onExport: handleExportCircuit,
+    onImportFile: handleImportCircuitFile,
     onUndo: performUndo,
     onRedo: performRedo
   });
@@ -273,5 +382,16 @@ window.addEventListener('DOMContentLoaded', () => {
   });
 
   restartClockTimer();
-  evaluateCircuit();
+
+  const savedSession = loadAutosave();
+  if (savedSession && hasRestorableState(savedSession)) {
+    const restored = applyCircuitPayload(savedSession);
+    if (!restored.shortCircuit && !restored.hasOscillation) {
+      setStatus('Restored previous session from autosave.');
+    }
+  } else {
+    evaluateCircuit();
+  }
+
+  window.addEventListener('beforeunload', () => flushAutosave(state));
 });

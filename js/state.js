@@ -49,9 +49,41 @@ export const state = {
  */
 export const socketRegistry = new Map();
 
+let idSequence = 0;
+
 /**
- * Generates a unique ID with a given prefix.
+ * Synchronizes the monotonic ID counter past any numeric suffixes found in
+ * imported or restored IC/wire IDs so newly generated IDs never collide.
+ */
+export function syncIdCounters(ics = [], wires = []) {
+  const bumpFromId = (id) => {
+    if (typeof id !== 'string') return;
+    const matches = id.match(/\d+/g);
+    if (!matches) return;
+    for (const seg of matches) {
+      const n = Number(seg);
+      if (Number.isSafeInteger(n) && n < 1e9 && n >= idSequence) {
+        idSequence = n;
+      }
+    }
+  };
+
+  ics.forEach(ic => bumpFromId(ic?.id));
+  wires.forEach(w => bumpFromId(w?.id));
+}
+
+/**
+ * Generates a unique ID with a given prefix, guaranteed not to collide with
+ * existing circuit elements.
  */
 export function generateId(prefix) {
-  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  let candidate;
+  do {
+    idSequence += 1;
+    candidate = `${prefix}_${idSequence}`;
+  } while (
+    state.wires.some(w => w.id === candidate) ||
+    state.ics.some(ic => ic.id === candidate)
+  );
+  return candidate;
 }

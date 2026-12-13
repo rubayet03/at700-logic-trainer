@@ -5,6 +5,7 @@
 import { state, generateId } from './state.js';
 import { pushSnapshot, captureCircuitSnapshot } from './history.js';
 import { evaluateCircuit } from './engine.js';
+import { scheduleAutosave } from './storage.js';
 import { registerSocketElement, highlightStrip } from './ui-breadboard.js';
 import { setStatus } from './ui-panel.js';
 
@@ -138,6 +139,7 @@ export function deleteWire(wireId) {
   }
   renderWires();
   const result = evaluateCircuit();
+  scheduleAutosave(state);
   if (!result.shortCircuit) {
     setStatus('Jumper wire removed.');
   }
@@ -187,6 +189,7 @@ export function handleTerminalClick(el) {
   cancelPendingWire();
   renderWires();
   const result = evaluateCircuit();
+  scheduleAutosave(state);
   if (!result.shortCircuit) {
     setStatus('Jumper wire connected.');
   }
@@ -502,6 +505,7 @@ function handleEndpointPointerUp(e) {
 
   renderWires();
   const result = evaluateCircuit();
+  scheduleAutosave(state);
   if (!result.shortCircuit) {
     setStatus(`Moved wire endpoint to [${targetLabel}].`);
   }
@@ -698,6 +702,7 @@ export function renderWires() {
       w.bend = { dx: 0, dy: 0 };
       const resetGeom = computeWireGeometry(x1, y1, x2, y2, w.bend);
       applyWireGeometryToDom(resetGeom, hitPath, visPath, faultPath, handleHit, handleVis);
+      scheduleAutosave(state);
       setStatus('Wire bend reset.');
     });
 
@@ -751,6 +756,7 @@ export function renderWires() {
       if (activeDrag.movedPastThreshold) {
         pushSnapshot(activeDrag.preDragSnapshot);
         suppressNextDocumentClick();
+        scheduleAutosave(state);
         setStatus('Wire bend adjusted.');
       }
       activeDrag = null;

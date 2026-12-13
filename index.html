@@ -48,6 +48,15 @@
       <select id="preset-select" class="tool-btn tool-btn-preset preset-select" aria-label="Load Lab Preset" title="Load pre-wired DLD Lab Experiment (02–09)">
         <option value="">Load Lab Preset...</option>
       </select>
+      <div class="io-btn-group" role="group" aria-label="Circuit File Export and Import">
+        <button type="button" id="btn-export" class="tool-btn tool-btn-io" title="Export circuit layout to a portable .json file">
+          &#8681; Export
+        </button>
+        <button type="button" id="btn-import" class="tool-btn tool-btn-io" title="Import a saved .json circuit file">
+          &#8679; Import
+        </button>
+        <input type="file" id="import-file-input" accept=".json,application/json" hidden />
+      </div>
       <button type="button" id="btn-clear-wires" class="tool-btn tool-btn-neutral">
         Clear Wires
       </button>

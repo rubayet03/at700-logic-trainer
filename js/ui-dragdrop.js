@@ -9,6 +9,7 @@ import { state, NUM_COLS, IC_SPAN_COLS, generateId } from './state.js';
 import { IC_LIBRARY } from './ic-library.js';
 import { pushSnapshot } from './history.js';
 import { evaluateCircuit } from './engine.js';
+import { scheduleAutosave } from './storage.js';
 import {
   getBreadboardSlotFromPoint,
   getSlotGeometry,
@@ -82,6 +83,7 @@ export function placeIcAtSlot(icType, boardIdx, startCol, clampToBounds = true) 
   updateTrayButtonStyles();
   renderPlacedICs();
   const result = evaluateCircuit();
+  scheduleAutosave(state);
 
   if (!result.shortCircuit) {
     const spec = IC_LIBRARY[icType];
@@ -104,6 +106,7 @@ export function removeIcById(icId) {
   state.ics = state.ics.filter(ic => ic.id !== icId);
   renderPlacedICs();
   const result = evaluateCircuit();
+  scheduleAutosave(state);
   if (!result.shortCircuit) {
     setStatus(`Removed ${existing.type} from Board ${existing.boardIdx === 0 ? 'A' : 'B'}.`);
   }
@@ -250,6 +253,7 @@ function handlePointerUp() {
           session.ic.startCol = startCol;
           renderPlacedICs();
           const result = evaluateCircuit();
+          scheduleAutosave(state);
           if (!result.shortCircuit) {
             setStatus(
               `Moved ${session.ic.type} to Board ${boardIdx === 0 ? 'A' : 'B'} (Cols ${startCol}–${startCol + 6}). Jumper wires remain in place.`,
