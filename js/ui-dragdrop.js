@@ -11,6 +11,7 @@ import { pushSnapshot } from './history.js';
 import { evaluateCircuit } from './engine.js';
 import { scheduleAutosave } from './storage.js';
 import {
+  ensureBoardMetrics,
   getBreadboardSlotFromPoint,
   getSlotGeometry,
   isSlotValid,
@@ -118,6 +119,7 @@ function createDragGhost(icType, width, height) {
   ghost.className = 'dip-drag-ghost';
   ghost.style.width = `${width}px`;
   ghost.style.height = `${height}px`;
+  ghost.style.willChange = 'transform';
   ghost.innerHTML = `
     <div class="dip-notch" aria-hidden="true"></div>
     <div class="dip-pin1-dot" aria-hidden="true"></div>
@@ -125,18 +127,52 @@ function createDragGhost(icType, width, height) {
     <span class="dip-ghost-badge"></span>
   `;
   document.body.appendChild(ghost);
-  return ghost;
+  return {
+    ghostEl: ghost,
+    badgeEl: ghost.querySelector('.dip-ghost-badge')
+  };
+}
+
+function setGhostClass(ghostEl, nextClass) {
+  if (dragSession.lastGhostClass === nextClass) return;
+  ghostEl.classList.remove('ghost-valid', 'ghost-invalid', 'ghost-remove');
+  if (nextClass) {
+    ghostEl.classList.add(nextClass);
+  }
+  dragSession.lastGhostClass = nextClass;
+}
+
+function setGhostSize(ghostEl, width, height) {
+  if (dragSession.lastGhostWidth !== width) {
+    ghostEl.style.width = `${width}px`;
+    dragSession.lastGhostWidth = width;
+  }
+  if (dragSession.lastGhostHeight !== height) {
+    ghostEl.style.height = `${height}px`;
+    dragSession.lastGhostHeight = height;
+  }
+}
+
+function setGhostTransform(ghostEl, x, y) {
+  if (dragSession.lastGhostX === x && dragSession.lastGhostY === y) return;
+  ghostEl.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+  dragSession.lastGhostX = x;
+  dragSession.lastGhostY = y;
+}
+
+function setGhostBadgeText(badgeEl, text) {
+  if (dragSession.lastBadgeText === text) return;
+  badgeEl.textContent = text;
+  dragSession.lastBadgeText = text;
 }
 
 function positionGhost(clientX, clientY) {
   if (!dragSession || !dragSession.ghostEl) return;
 
-  const { ghostEl, mode, ic, defaultWidth, defaultHeight } = dragSession;
-  const badge = ghostEl.querySelector('.dip-ghost-badge');
+  const { ghostEl, badgeEl, mode, ic, defaultWidth, defaultHeight } = dragSession;
   const slot = getBreadboardSlotFromPoint(clientX, clientY);
 
   dragSession.currentSlot = slot;
-  ghostEl.classList.remove('ghost-valid', 'ghost-invalid', 'ghost-remove');
 
   if (slot) {
     const excludeId = mode === 'move' ? ic.id : null;
@@ -144,69 +180,86 @@ function positionGhost(clientX, clientY) {
     const geom = getSlotGeometry(slot.boardIdx, slot.startCol);
 
     if (geom) {
-      ghostEl.style.left = `${geom.viewportLeft}px`;
-      ghostEl.style.top = `${geom.viewportTop}px`;
-      ghostEl.style.width = `${geom.width}px`;
-      ghostEl.style.height = `${geom.height}px`;
+      setGhostSize(ghostEl, geom.width, geom.height);
+      setGhostTransform(ghostEl, geom.viewportLeft, geom.viewportTop);
     } else {
-      ghostEl.style.left = `${clientX - defaultWidth / 2}px`;
-      ghostEl.style.top = `${clientY - defaultHeight / 2}px`;
+      setGhostTransform(ghostEl, clientX - defaultWidth / 2, clientY - defaultHeight / 2);
     }
 
     if (valid) {
-      ghostEl.classList.add('ghost-valid');
-      badge.textContent = `Board ${slot.boardIdx === 0 ? 'A' : 'B'} • Cols ${slot.startCol}-${slot.startCol + 6}`;
+      setGhostClass(ghostEl, 'ghost-valid');
+      setGhostBadgeText(badgeEl, `Board ${slot.boardIdx === 0 ? 'A' : 'B'} • Cols ${slot.startCol}-${slot.startCol + 6}`);
     } else {
-      ghostEl.classList.add('ghost-invalid');
-      badge.textContent = slot.inBounds ? 'COLLISION' : 'OUT OF BOUNDS';
+      setGhostClass(ghostEl, 'ghost-invalid');
+      setGhostBadgeText(badgeEl, slot.inBounds ? 'COLLISION' : 'OUT OF BOUNDS');
     }
     dragSession.isValidDrop = valid;
     return;
   }
 
   dragSession.isValidDrop = false;
-  ghostEl.style.width = `${defaultWidth}px`;
-  ghostEl.style.height = `${defaultHeight}px`;
-  ghostEl.style.left = `${clientX - defaultWidth / 2}px`;
-  ghostEl.style.top = `${clientY - defaultHeight / 2}px`;
+  setGhostSize(ghostEl, defaultWidth, defaultHeight);
+  setGhostTransform(ghostEl, clientX - defaultWidth / 2, clientY - defaultHeight / 2);
 
   if (mode === 'move') {
-    ghostEl.classList.add('ghost-remove');
-    badge.textContent = 'RELEASE TO REMOVE';
+    setGhostClass(ghostEl, 'ghost-remove');
+    setGhostBadgeText(badgeEl, 'RELEASE TO REMOVE');
   } else {
-    badge.textContent = 'DROP ON TRENCH';
+    setGhostClass(ghostEl, '');
+    setGhostBadgeText(badgeEl, 'DROP ON TRENCH');
   }
+}
+
+function flushDragFrame() {
+  if (!dragSession) return;
+  dragSession.rafId = 0;
+  positionGhost(dragSession.latestClientX, dragSession.latestClientY);
 }
 
 function handlePointerMove(e) {
   if (!dragSession) return;
 
-  const dist = Math.hypot(e.clientX - dragSession.startX, e.clientY - dragSession.startY);
   if (!dragSession.active) {
+    const dist = Math.hypot(e.clientX - dragSession.startX, e.clientY - dragSession.startY);
     if (dist < DRAG_THRESHOLD_PX) return;
 
     dragSession.active = true;
     cancelPendingWire();
     clearSelectedIc();
+    ensureBoardMetrics();
 
     const sampleGeom = getSlotGeometry(0, 1);
     const w = sampleGeom ? sampleGeom.width : 98;
     const h = sampleGeom ? sampleGeom.height : 20;
     dragSession.defaultWidth = w;
     dragSession.defaultHeight = h;
-    dragSession.ghostEl = createDragGhost(dragSession.icType, w, h);
+
+    const { ghostEl, badgeEl } = createDragGhost(dragSession.icType, w, h);
+    dragSession.ghostEl = ghostEl;
+    dragSession.badgeEl = badgeEl;
+    dragSession.lastGhostWidth = w;
+    dragSession.lastGhostHeight = h;
 
     if (dragSession.mode === 'move' && dragSession.sourceEl) {
       dragSession.sourceEl.classList.add('dragging-source');
     }
   }
 
-  positionGhost(e.clientX, e.clientY);
+  dragSession.latestClientX = e.clientX;
+  dragSession.latestClientY = e.clientY;
+  if (!dragSession.rafId) {
+    dragSession.rafId = requestAnimationFrame(flushDragFrame);
+  }
 }
 
 function cleanupDragSession() {
   if (!dragSession) return;
+  if (dragSession.rafId) {
+    cancelAnimationFrame(dragSession.rafId);
+    dragSession.rafId = 0;
+  }
   if (dragSession.ghostEl) {
+    dragSession.ghostEl.style.willChange = 'auto';
     dragSession.ghostEl.remove();
   }
   if (dragSession.sourceEl) {
@@ -218,8 +271,14 @@ function cleanupDragSession() {
   dragSession = null;
 }
 
-function handlePointerUp() {
+function handlePointerUp(e) {
   if (!dragSession) return;
+
+  if (dragSession.active && dragSession.rafId) {
+    cancelAnimationFrame(dragSession.rafId);
+    dragSession.rafId = 0;
+    positionGhost(e.clientX, e.clientY);
+  }
 
   const session = dragSession;
   cleanupDragSession();
@@ -277,13 +336,24 @@ function handlePointerCancel() {
 
 function startDragSession(config) {
   cleanupDragSession();
+  ensureBoardMetrics();
   dragSession = {
     active: false,
     ghostEl: null,
+    badgeEl: null,
     currentSlot: null,
     isValidDrop: false,
     defaultWidth: 98,
     defaultHeight: 20,
+    latestClientX: config.startX,
+    latestClientY: config.startY,
+    rafId: 0,
+    lastGhostClass: '',
+    lastGhostWidth: null,
+    lastGhostHeight: null,
+    lastGhostX: null,
+    lastGhostY: null,
+    lastBadgeText: '',
     ...config
   };
   window.addEventListener('pointermove', handlePointerMove);

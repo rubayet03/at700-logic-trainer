@@ -12,6 +12,7 @@
   flex-direction: column;
   justify-content: center;
   overflow-x: auto;
+  contain: layout style paint;
 }
 
 .breadboards-wrapper {
@@ -31,6 +32,7 @@
   padding: 8px;
   position: relative;
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+  contain: layout style paint;
 }
 
 /* Power Rails */
@@ -42,6 +44,7 @@
   background: var(--bb-rail-bg);
   border-radius: 4px;
   border: 1px solid var(--bb-rail-border);
+  contain: layout style;
 }
 
 .bb-rail-wrap-bot {
@@ -69,6 +72,7 @@
   flex: 1;
   display: grid;
   align-items: center;
+  contain: layout style;
 }
 
 .bb-hole-cell {
@@ -103,6 +107,7 @@
   align-items: center;
   gap: 6px;
   margin: 1.5px 0;
+  contain: layout style;
 }
 
 .bb-row-label {
@@ -154,7 +159,6 @@
   box-shadow: inset 0 1.5px 2px #000;
   cursor: crosshair;
   position: relative;
-  transition: background-color 0.08s ease, transform 0.08s ease;
 }
 
 .bb-hole::after {
@@ -200,7 +204,7 @@
   justify-content: center;
   cursor: grab;
   touch-action: none;
-  transition: border-color 0.12s ease, opacity 0.12s ease, box-shadow 0.12s ease;
+  transition: border-color 0.12s ease, opacity 0.12s ease;
 }
 
 .dip-ic:hover {
@@ -223,7 +227,17 @@
   border-color: #ef4444;
   box-shadow:
     0 5px 10px rgba(0, 0, 0, 0.8),
-    0 0 10px rgba(239, 68, 68, 0.75);
+    0 0 0 1.5px rgba(239, 68, 68, 0.9);
+}
+
+.dip-ic.ic-fault::before {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border: 2px solid #ef4444;
+  border-radius: 5px;
+  pointer-events: none;
+  animation: fault-pulse-opacity 1.1s ease-in-out infinite;
 }
 
 .dip-ic.dragging-source {
@@ -362,6 +376,8 @@
  * ---------------------------------------------------------------------------- */
 .dip-drag-ghost {
   position: fixed;
+  left: 0;
+  top: 0;
   z-index: 70;
   pointer-events: none;
   background: linear-gradient(180deg, rgba(39, 39, 42, 0.92), rgba(24, 24, 27, 0.95));
@@ -371,7 +387,7 @@
   align-items: center;
   justify-content: center;
   box-shadow: 0 12px 24px rgba(0, 0, 0, 0.75);
-  transition: border-color 0.08s ease, box-shadow 0.08s ease;
+  transition: border-color 0.08s ease, opacity 0.08s ease;
 }
 
 .dip-drag-ghost.ghost-valid {
@@ -461,27 +477,44 @@
   cursor: pointer;
 }
 
+.jumper-wire-shadow {
+  fill: none;
+  stroke: rgba(0, 0, 0, 0.58);
+  stroke-width: 5.2px;
+  stroke-linecap: round;
+  pointer-events: none;
+  transition: stroke 0.1s ease, stroke-width 0.1s ease;
+}
+
 .jumper-wire-vis {
   fill: none;
   stroke-width: 3.2px;
   stroke-linecap: round;
   pointer-events: none;
-  filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.65));
-  transition: stroke-width 0.1s ease, filter 0.1s ease;
+  transition: stroke-width 0.1s ease;
 }
 
 .jumper-wire-cap {
   pointer-events: none;
 }
 
+.wire-group:hover .jumper-wire-shadow {
+  stroke: rgba(255, 255, 255, 0.6);
+  stroke-width: 6.8px;
+}
+
 .wire-group:hover .jumper-wire-vis {
-  filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.85));
   stroke-width: 4.2px;
+}
+
+.wire-group.is-selected .jumper-wire-shadow,
+.wire-group.is-bending .jumper-wire-shadow {
+  stroke: rgba(250, 204, 21, 0.85);
+  stroke-width: 7.2px;
 }
 
 .wire-group.is-selected .jumper-wire-vis,
 .wire-group.is-bending .jumper-wire-vis {
-  filter: drop-shadow(0 0 6px rgba(250, 204, 21, 0.95));
   stroke-width: 4.4px;
 }
 
@@ -510,9 +543,8 @@
 }
 
 .wire-bend-handle {
-  stroke: rgba(248, 250, 252, 0.9);
+  stroke: rgba(248, 250, 252, 0.92);
   stroke-width: 1.75px;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.85));
   pointer-events: none;
   transition: transform 0.1s ease, stroke-width 0.1s ease;
   transform-box: fill-box;
@@ -554,9 +586,8 @@
 .wire-endpoint-handle {
   stroke: #fde047;
   stroke-width: 1.75px;
-  filter: drop-shadow(0 0 3px rgba(250, 204, 21, 0.75));
   pointer-events: none;
-  transition: transform 0.1s ease, stroke 0.1s ease, stroke-width 0.1s ease, filter 0.1s ease;
+  transition: transform 0.1s ease, stroke 0.1s ease, stroke-width 0.1s ease;
   transform-box: fill-box;
   transform-origin: center;
 }
@@ -565,15 +596,13 @@
 .wire-group.is-active-drag .wire-endpoint-handle.is-grabbed {
   transform: scale(1.25);
   stroke: #ffffff;
-  stroke-width: 2px;
-  filter: drop-shadow(0 0 6px rgba(250, 204, 21, 0.95));
+  stroke-width: 2.2px;
 }
 
 .wire-group.is-active-drag .wire-endpoint-handle.is-grabbed.is-invalid-drop {
   stroke: #f87171;
   opacity: 0.65;
   transform: scale(1.05);
-  filter: drop-shadow(0 0 5px rgba(239, 68, 68, 0.85));
 }
 
 /* Live drop target highlight while dragging a wire endpoint */
@@ -591,38 +620,25 @@
 }
 
 /* ----------------------------------------------------------------------------
- * On-Board Fault Pinpointing & Visual Diagnostics
+ * On-Board Fault Pinpointing & Visual Diagnostics (GPU-Composited)
  * ---------------------------------------------------------------------------- */
-@keyframes fault-pulse-red {
+@keyframes fault-pulse-opacity {
   0%, 100% {
-    box-shadow: 0 0 0 2px #ef4444, 0 0 8px rgba(239, 68, 68, 0.95);
+    opacity: 1;
   }
   50% {
-    box-shadow: 0 0 0 3px #fca5a5, 0 0 14px rgba(239, 68, 68, 1);
+    opacity: 0.48;
   }
 }
 
-@keyframes fault-pulse-amber {
+@keyframes fault-pulse-scale {
   0%, 100% {
-    box-shadow: 0 0 0 1.5px #f59e0b, 0 0 6px rgba(245, 158, 11, 0.75);
+    transform: scale(1.04);
+    opacity: 1;
   }
   50% {
-    box-shadow: 0 0 0 2.5px #fde68a, 0 0 11px rgba(245, 158, 11, 0.95);
-  }
-}
-
-@keyframes fault-dash-flow {
-  to {
-    stroke-dashoffset: -20;
-  }
-}
-
-@keyframes fault-wire-glow {
-  0%, 100% {
-    filter: drop-shadow(0 0 4px rgba(239, 68, 68, 0.9));
-  }
-  50% {
-    filter: drop-shadow(0 0 9px rgba(248, 113, 113, 1));
+    transform: scale(1.2);
+    opacity: 0.82;
   }
 }
 
@@ -637,26 +653,35 @@
   opacity: 0;
 }
 
+.wire-group.wire-fault-error .jumper-wire-shadow {
+  stroke: rgba(239, 68, 68, 0.88);
+  stroke-width: 7.4px;
+  animation: fault-pulse-opacity 1.1s ease-in-out infinite;
+}
+
 .wire-group.wire-fault-error .jumper-wire-vis {
   stroke-width: 4.2px;
-  animation: fault-wire-glow 1.1s ease-in-out infinite;
 }
 
 .wire-group.wire-fault-error .jumper-wire-fault {
   stroke: #fecaca;
   opacity: 0.95;
-  animation: fault-dash-flow 0.65s linear infinite;
+  animation: fault-pulse-opacity 0.9s ease-in-out infinite;
+}
+
+.wire-group.wire-fault-warning .jumper-wire-shadow {
+  stroke: rgba(245, 158, 11, 0.8);
+  stroke-width: 6.8px;
 }
 
 .wire-group.wire-fault-warning .jumper-wire-vis {
   stroke-width: 3.8px;
-  filter: drop-shadow(0 0 5px rgba(245, 158, 11, 0.85));
 }
 
 .wire-group.wire-fault-warning .jumper-wire-fault {
   stroke: #fde68a;
   opacity: 0.85;
-  animation: fault-dash-flow 0.9s linear infinite;
+  animation: fault-pulse-opacity 1.2s ease-in-out infinite;
 }
 
 #wire-layer.has-focused-fault .wire-group:not(.is-fault-focused) {
@@ -667,23 +692,29 @@
   opacity: 1;
 }
 
+#wire-layer.has-focused-fault .wire-group.is-fault-focused .jumper-wire-shadow {
+  stroke: rgba(248, 113, 113, 0.95);
+  stroke-width: 8.6px;
+}
+
 #wire-layer.has-focused-fault .wire-group.is-fault-focused .jumper-wire-vis {
   stroke-width: 5px;
-  filter: drop-shadow(0 0 10px rgba(248, 113, 113, 1));
 }
 
 /* Offending Holes & Panel Sockets */
 .bb-hole.hole-fault-error,
 .socket.hole-fault-error {
   border-color: #fca5a5 !important;
-  animation: fault-pulse-red 1.1s ease-in-out infinite;
+  box-shadow: 0 0 0 2px #ef4444;
+  animation: fault-pulse-scale 1.1s ease-in-out infinite;
   z-index: 21;
 }
 
 .bb-hole.hole-fault-warning,
 .socket.hole-fault-warning {
   border-color: #fcd34d !important;
-  animation: fault-pulse-amber 1.4s ease-in-out infinite;
+  box-shadow: 0 0 0 1.5px #f59e0b;
+  animation: fault-pulse-scale 1.4s ease-in-out infinite;
   z-index: 19;
 }
 
@@ -691,23 +722,22 @@
 .socket.is-fault-dimmed {
   opacity: 0.35;
   animation: none;
+  transform: none;
 }
 
 /* Offending IC Pin Legs & Package */
 .dip-pin-leg.pin-fault-error {
   background: linear-gradient(180deg, #fecaca, #ef4444 60%, #991b1b);
   border-color: #fca5a5;
-  animation: fault-pulse-red 1.1s ease-in-out infinite;
+  box-shadow: 0 0 0 1.5px #ef4444;
+  animation: fault-pulse-opacity 1.1s ease-in-out infinite;
 }
 
 .dip-pin-leg.pin-fault-warning {
   background: linear-gradient(180deg, #fef3c7, #f59e0b 60%, #b45309);
   border-color: #fde68a;
-  animation: fault-pulse-amber 1.4s ease-in-out infinite;
-}
-
-.dip-ic.ic-fault {
-  animation: fault-pulse-red 1.2s ease-in-out infinite;
+  box-shadow: 0 0 0 1.5px #f59e0b;
+  animation: fault-pulse-opacity 1.4s ease-in-out infinite;
 }
 
 /* Floating Inline Callout Badges */
@@ -760,4 +790,31 @@
 
 .fault-badge.is-fault-dimmed {
   opacity: 0.25;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wire-group.wire-fault-error .jumper-wire-shadow,
+  .wire-group.wire-fault-error .jumper-wire-fault,
+  .wire-group.wire-fault-warning .jumper-wire-fault,
+  .bb-hole.hole-fault-error,
+  .socket.hole-fault-error,
+  .bb-hole.hole-fault-warning,
+  .socket.hole-fault-warning,
+  .dip-pin-leg.pin-fault-error,
+  .dip-pin-leg.pin-fault-warning,
+  .dip-ic.ic-fault::before {
+    animation: none !important;
+  }
+
+  .bb-hole.hole-fault-error,
+  .socket.hole-fault-error,
+  .bb-hole.hole-fault-warning,
+  .socket.hole-fault-warning {
+    transform: scale(1.1);
+  }
+
+  .bb-hole.is-fault-dimmed,
+  .socket.is-fault-dimmed {
+    transform: none;
+  }
 }

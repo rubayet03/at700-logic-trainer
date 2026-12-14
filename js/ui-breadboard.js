@@ -9,12 +9,57 @@ let uidAutoCounter = 0;
 let tooltipEl = null;
 let hoveredIcId = null;
 
+const uidElementMap = new Map();
+const firstElementByNode = new Map();
+const holesByNode = new Map();
+const terminalHoleByKey = new Map();
+const icElementById = new Map();
+const legElementByKey = new Map();
+const activeFaultHoleEls = new Set();
+const activeFaultLegEls = new Set();
+let hasFaultBadges = false;
+
+let cachedFaceplateRect = null;
+let cachedBoardMetrics = null;
+let geometryListenersBound = false;
+
+export function invalidateGeometryCache() {
+  cachedFaceplateRect = null;
+  cachedBoardMetrics = null;
+}
+
+function ensureGeometryInvalidationListeners() {
+  if (geometryListenersBound) return;
+  geometryListenersBound = true;
+  window.addEventListener('resize', invalidateGeometryCache, { passive: true });
+  window.addEventListener('scroll', invalidateGeometryCache, { capture: true, passive: true });
+}
+
+export function getCachedFaceplateRect() {
+  ensureGeometryInvalidationListeners();
+  if (!cachedFaceplateRect) {
+    const faceplate = document.getElementById('faceplate');
+    if (faceplate) {
+      cachedFaceplateRect = faceplate.getBoundingClientRect();
+    }
+  }
+  return cachedFaceplateRect;
+}
+
+export function getTerminalByUid(uid) {
+  return uidElementMap.get(uid) || document.querySelector(`[data-uid="${uid}"]`);
+}
+
 /**
  * Registers a DOM terminal (.socket or .bb-hole) in socketRegistry if needed.
  */
 export function registerSocketElement(el) {
   if (!el.dataset.uid) {
     el.dataset.uid = `sock_${++uidAutoCounter}`;
+  }
+  uidElementMap.set(el.dataset.uid, el);
+  if (el.dataset.node && !firstElementByNode.has(el.dataset.node)) {
+    firstElementByNode.set(el.dataset.node, el);
   }
   socketRegistry.set(el.dataset.uid, el.dataset.node);
 }
@@ -23,6 +68,13 @@ export function registerSocketElement(el) {
  * Highlights all breadboard holes sharing the same internal metal clip.
  */
 export function highlightStrip(nodeId, active) {
+  const holes = holesByNode.get(nodeId);
+  if (holes) {
+    for (let i = 0; i < holes.length; i++) {
+      holes[i].classList.toggle('strip-highlight', active);
+    }
+    return;
+  }
   document.querySelectorAll(`.bb-hole[data-node="${nodeId}"]`).forEach(h => {
     h.classList.toggle('strip-highlight', active);
   });
@@ -57,6 +109,12 @@ function createPowerRailRow(boardIdx, pos) {
       hole.className = 'bb-hole';
       hole.dataset.node = nodeId;
       hole.title = `Board ${boardIdx === 0 ? 'A' : 'B'} ${pos} (${polarity}) Rail [${half === 'L' ? 'Cols 1-25' : 'Cols 26-50'}]`;
+      let list = holesByNode.get(nodeId);
+      if (!list) {
+        list = [];
+        holesByNode.set(nodeId, list);
+      }
+      list.push(hole);
       cell.appendChild(hole);
       holesGrid.appendChild(cell);
     }
@@ -96,6 +154,13 @@ function createTerminalRow(boardIdx, rowLetter) {
     hole.dataset.row = rowLetter;
     hole.dataset.col = String(c);
     hole.title = `Board ${boardIdx === 0 ? 'A' : 'B'} • Row ${rowLetter}, Col ${c}`;
+    let list = holesByNode.get(nodeId);
+    if (!list) {
+      list = [];
+      holesByNode.set(nodeId, list);
+    }
+    list.push(hole);
+    terminalHoleByKey.set(`${boardIdx}:${rowLetter}:${c}`, hole);
 
     cell.appendChild(hole);
     grid.appendChild(cell);
@@ -117,6 +182,9 @@ function createTerminalRow(boardIdx, rowLetter) {
 export function initBreadboards() {
   const bbWrapper = document.getElementById('breadboards-wrapper');
   bbWrapper.innerHTML = '';
+  holesByNode.clear();
+  terminalHoleByKey.clear();
+  invalidateGeometryCache();
 
   for (let b = 0; b < 2; b++) {
     const boardEl = document.createElement('div');
@@ -157,30 +225,84 @@ export function initBreadboards() {
 }
 
 /**
- * Computes faceplate-relative bounding coordinates for a 7-column DIP-14 slot.
+ * Builds and caches viewport metrics for all 50 columns of Board A and Board B
+ * in a single read pass; invalidated automatically on resize or scroll.
  */
-export function getSlotGeometry(boardIdx, startCol) {
-  const topLeftHole = document.querySelector(`.bb-hole[data-board="${boardIdx}"][data-row="F"][data-col="${startCol}"]`);
-  const botRightHole = document.querySelector(`.bb-hole[data-board="${boardIdx}"][data-row="E"][data-col="${startCol + IC_SPAN_COLS - 1}"]`);
-  if (!topLeftHole || !botRightHole) return null;
+export function ensureBoardMetrics() {
+  ensureGeometryInvalidationListeners();
+  if (cachedBoardMetrics) return cachedBoardMetrics;
 
-  const tl = topLeftHole.getBoundingClientRect();
-  const br = botRightHole.getBoundingClientRect();
-
-  const colCenters = [];
-  for (let p = 0; p < IC_SPAN_COLS; p++) {
-    const h = document.querySelector(`.bb-hole[data-board="${boardIdx}"][data-row="F"][data-col="${startCol + p}"]`);
-    if (h) {
-      const hr = h.getBoundingClientRect();
-      colCenters.push(hr.left + hr.width / 2);
+  const boards = [];
+  for (let b = 0; b < 2; b++) {
+    const rowJ = terminalHoleByKey.get(`${b}:J:1`);
+    const rowA = terminalHoleByKey.get(`${b}:A:1`);
+    const f1 = terminalHoleByKey.get(`${b}:F:1`);
+    const e1 = terminalHoleByKey.get(`${b}:E:1`);
+    const f50 = terminalHoleByKey.get(`${b}:F:${NUM_COLS}`);
+    if (!rowJ || !rowA || !f1 || !e1 || !f50) {
+      boards.push(null);
+      continue;
     }
+
+    const jRect = rowJ.getBoundingClientRect();
+    const aRect = rowA.getBoundingClientRect();
+    const f1Rect = f1.getBoundingClientRect();
+    const e1Rect = e1.getBoundingClientRect();
+    const f50Rect = f50.getBoundingClientRect();
+
+    const colCenters = new Array(NUM_COLS);
+    const colLefts = new Array(NUM_COLS);
+    const colRights = new Array(NUM_COLS);
+
+    for (let c = 1; c <= NUM_COLS; c++) {
+      const fHole = terminalHoleByKey.get(`${b}:F:${c}`);
+      const eHole = terminalHoleByKey.get(`${b}:E:${c}`);
+      const fr = fHole ? fHole.getBoundingClientRect() : f1Rect;
+      const er = eHole ? eHole.getBoundingClientRect() : fr;
+      colLefts[c - 1] = fr.left;
+      colCenters[c - 1] = fr.left + fr.width / 2;
+      colRights[c - 1] = er.right;
+    }
+
+    boards.push({
+      zoneTop: jRect.top - 10,
+      zoneBottom: aRect.bottom + 10,
+      zoneLeft: f1Rect.left - 24,
+      zoneRight: f50Rect.right + 24,
+      rowFBottom: f1Rect.bottom,
+      rowETop: e1Rect.top,
+      height: Math.max(18, (e1Rect.top - f1Rect.bottom) - 2),
+      colCenters,
+      colLefts,
+      colRights
+    });
   }
 
+  cachedBoardMetrics = boards;
+  return cachedBoardMetrics;
+}
+
+/**
+ * Computes viewport bounding coordinates for a 7-column DIP-14 slot.
+ */
+export function getSlotGeometry(boardIdx, startCol) {
+  const boards = ensureBoardMetrics();
+  const board = boards[boardIdx];
+  if (!board) return null;
+
+  const startIdx = startCol - 1;
+  const endIdx = startCol + IC_SPAN_COLS - 2;
+  if (startIdx < 0 || endIdx >= NUM_COLS) return null;
+
+  const viewportLeft = board.colLefts[startIdx] - 2;
+  const width = (board.colRights[endIdx] - board.colLefts[startIdx]) + 4;
+  const colCenters = board.colCenters.slice(startIdx, startIdx + IC_SPAN_COLS);
+
   return {
-    viewportLeft: tl.left - 2,
-    viewportTop: tl.bottom + 1,
-    width: (br.right - tl.left) + 4,
-    height: Math.max(18, (br.top - tl.bottom) - 2),
+    viewportLeft,
+    viewportTop: board.rowFBottom + 1,
+    width,
+    height: board.height,
     colCenters
   };
 }
@@ -203,33 +325,22 @@ export function isSlotValid(boardIdx, startCol, excludeIcId = null) {
  * Resolves a viewport pointer coordinate to a snapped breadboard slot if near a center trench.
  */
 export function getBreadboardSlotFromPoint(clientX, clientY) {
+  const boards = ensureBoardMetrics();
   for (let b = 0; b < 2; b++) {
-    const trench = document.querySelector(`.bb-trench[data-board="${b}"]`);
-    const rowJ = document.querySelector(`.bb-hole[data-board="${b}"][data-row="J"][data-col="1"]`);
-    const rowA = document.querySelector(`.bb-hole[data-board="${b}"][data-row="A"][data-col="1"]`);
-    const col1 = document.querySelector(`.bb-hole[data-board="${b}"][data-row="F"][data-col="1"]`);
-    const col50 = document.querySelector(`.bb-hole[data-board="${b}"][data-row="F"][data-col="${NUM_COLS}"]`);
-    if (!trench || !rowJ || !rowA || !col1 || !col50) continue;
-
-    const jRect = rowJ.getBoundingClientRect();
-    const aRect = rowA.getBoundingClientRect();
-    const c1Rect = col1.getBoundingClientRect();
-    const c50Rect = col50.getBoundingClientRect();
+    const board = boards[b];
+    if (!board) continue;
 
     // Generous vertical capture zone covering the terminal strips around the trench
-    if (clientY >= jRect.top - 10 && clientY <= aRect.bottom + 10 &&
-        clientX >= c1Rect.left - 24 && clientX <= c50Rect.right + 24) {
+    if (clientY >= board.zoneTop && clientY <= board.zoneBottom &&
+        clientX >= board.zoneLeft && clientX <= board.zoneRight) {
       let nearestCol = 1;
       let minDist = Infinity;
-      for (let c = 1; c <= NUM_COLS; c++) {
-        const hole = document.querySelector(`.bb-hole[data-board="${b}"][data-row="F"][data-col="${c}"]`);
-        if (!hole) continue;
-        const r = hole.getBoundingClientRect();
-        const cx = r.left + r.width / 2;
-        const dist = Math.abs(clientX - cx);
+      const centers = board.colCenters;
+      for (let i = 0; i < NUM_COLS; i++) {
+        const dist = Math.abs(clientX - centers[i]);
         if (dist < minDist) {
           minDist = dist;
-          nearestCol = c;
+          nearestCol = i + 1;
         }
       }
       // Shift so cursor sits near middle of the 7-column DIP package
@@ -322,8 +433,7 @@ export function updateIcPowerVisuals() {
     }
   }
 
-  document.querySelectorAll('.dip-ic').forEach(el => {
-    const icId = el.dataset.icId;
+  icElementById.forEach((el, icId) => {
     const pwr = state.icPowerStatus.get(icId);
     el.classList.toggle('ic-powered', Boolean(pwr && pwr.isActive));
     el.classList.toggle('ic-fault', Boolean((pwr && pwr.isReversed) || errorIcIds.has(icId)));
@@ -339,16 +449,16 @@ function getIcPinHoleElement(ic, pinNumber) {
   if (!ic) return null;
   if (pinNumber >= 1 && pinNumber <= 7) {
     const col = ic.startCol + (pinNumber - 1);
-    return document.querySelector(`.bb-hole[data-board="${ic.boardIdx}"][data-row="E"][data-col="${col}"]`);
+    return terminalHoleByKey.get(`${ic.boardIdx}:E:${col}`) || null;
   }
   const col = ic.startCol + (14 - pinNumber);
-  return document.querySelector(`.bb-hole[data-board="${ic.boardIdx}"][data-row="F"][data-col="${col}"]`);
+  return terminalHoleByKey.get(`${ic.boardIdx}:F:${col}`) || null;
 }
 
 function resolveFaultAnchorPosition(fault, fpRect, icById) {
   if (fault.anchorPinRef) {
     const { icId, pin } = fault.anchorPinRef;
-    const legEl = document.querySelector(`.dip-pin-leg[data-ic-id="${icId}"][data-pin="${pin}"]`);
+    const legEl = legElementByKey.get(`${icId}:${pin}`) || null;
     const ic = icById.get(icId);
     const holeEl = getIcPinHoleElement(ic, pin);
     const targetEl = holeEl || legEl;
@@ -364,7 +474,7 @@ function resolveFaultAnchorPosition(fault, fpRect, icById) {
   }
 
   if (fault.anchorIcId) {
-    const chipEl = document.querySelector(`.dip-ic[data-ic-id="${fault.anchorIcId}"]`);
+    const chipEl = icElementById.get(fault.anchorIcId) || null;
     if (chipEl) {
       const r = chipEl.getBoundingClientRect();
       return {
@@ -377,10 +487,10 @@ function resolveFaultAnchorPosition(fault, fpRect, icById) {
 
   let terminalEl = null;
   if (fault.anchorElId) {
-    terminalEl = document.querySelector(`[data-uid="${fault.anchorElId}"]`);
+    terminalEl = getTerminalByUid(fault.anchorElId);
   }
   if (!terminalEl && fault.anchorNodeId) {
-    terminalEl = document.querySelector(`[data-node="${fault.anchorNodeId}"]`);
+    terminalEl = firstElementByNode.get(fault.anchorNodeId) || document.querySelector(`[data-node="${fault.anchorNodeId}"]`);
   }
   if (terminalEl) {
     const r = terminalEl.getBoundingClientRect();
@@ -399,20 +509,27 @@ function resolveFaultAnchorPosition(fault, fpRect, icById) {
  * plus compact floating inline callout badges inside #fault-badges-layer.
  */
 export function updateFaultVisuals() {
-  document.querySelectorAll('.bb-hole.hole-fault-error, .bb-hole.hole-fault-warning, .bb-hole.is-fault-dimmed, .socket.hole-fault-error, .socket.hole-fault-warning, .socket.is-fault-dimmed')
-    .forEach(el => {
-      el.classList.remove('hole-fault-error', 'hole-fault-warning', 'is-fault-dimmed');
-    });
+  const faults = state.faults || [];
+  if (faults.length === 0 && activeFaultHoleEls.size === 0 && activeFaultLegEls.size === 0 && !hasFaultBadges) {
+    return;
+  }
 
-  document.querySelectorAll('.dip-pin-leg.pin-fault-error, .dip-pin-leg.pin-fault-warning')
-    .forEach(el => {
-      el.classList.remove('pin-fault-error', 'pin-fault-warning');
-    });
+  activeFaultHoleEls.forEach(el => {
+    el.classList.remove('hole-fault-error', 'hole-fault-warning', 'is-fault-dimmed');
+  });
+  activeFaultHoleEls.clear();
+
+  activeFaultLegEls.forEach(el => {
+    el.classList.remove('pin-fault-error', 'pin-fault-warning');
+  });
+  activeFaultLegEls.clear();
 
   const badgesLayer = document.getElementById('fault-badges-layer');
-  if (badgesLayer) badgesLayer.innerHTML = '';
+  if (badgesLayer && hasFaultBadges) {
+    badgesLayer.textContent = '';
+    hasFaultBadges = false;
+  }
 
-  const faults = state.faults || [];
   if (faults.length === 0) return;
 
   const icById = new Map(state.ics.map(ic => [ic.id, ic]));
@@ -446,12 +563,12 @@ export function updateFaultVisuals() {
     const hasElTargets = (f.elIds && f.elIds.length > 0) || (f.pinRefs && f.pinRefs.length > 0);
 
     for (const elId of f.elIds || []) {
-      const el = document.querySelector(`[data-uid="${elId}"]`);
+      const el = getTerminalByUid(elId);
       markElement(el, f.severity, isFocused);
     }
 
     for (const ref of f.pinRefs || []) {
-      const legEl = document.querySelector(`.dip-pin-leg[data-ic-id="${ref.icId}"][data-pin="${ref.pin}"]`);
+      const legEl = legElementByKey.get(`${ref.icId}:${ref.pin}`) || null;
       markLeg(legEl, f.severity);
       const holeEl = getIcPinHoleElement(icById.get(ref.icId), ref.pin);
       markElement(holeEl, f.severity, isFocused);
@@ -459,7 +576,7 @@ export function updateFaultVisuals() {
 
     if (!hasElTargets && f.nodeIds) {
       for (const nodeId of f.nodeIds) {
-        const el = document.querySelector(`[data-node="${nodeId}"]`);
+        const el = firstElementByNode.get(nodeId) || document.querySelector(`[data-node="${nodeId}"]`);
         markElement(el, f.severity, isFocused);
       }
     }
@@ -470,16 +587,17 @@ export function updateFaultVisuals() {
     if (activeFocusedFault && !focusedEls.has(el)) {
       el.classList.add('is-fault-dimmed');
     }
+    activeFaultHoleEls.add(el);
   });
 
   legSeverity.forEach((severity, legEl) => {
     legEl.classList.add(severity === 'error' ? 'pin-fault-error' : 'pin-fault-warning');
+    activeFaultLegEls.add(legEl);
   });
 
   if (!badgesLayer) return;
-  const faceplate = document.getElementById('faceplate');
-  if (!faceplate) return;
-  const fpRect = faceplate.getBoundingClientRect();
+  const fpRect = getCachedFaceplateRect();
+  if (!fpRect) return;
 
   // Prioritize focused fault, then error faults, then warning faults (cap at 3)
   const MAX_VISIBLE_BADGES = 3;
@@ -524,6 +642,7 @@ export function updateFaultVisuals() {
     badge.style.top = `${finalY}px`;
     badge.textContent = f.shortLabel;
     badgesLayer.appendChild(badge);
+    hasFaultBadges = true;
     shown++;
   }
 }
@@ -542,11 +661,17 @@ export function setIcInteractionHooks(hooks) {
 }
 
 export function renderPlacedICs() {
-  document.querySelectorAll('.dip-ic').forEach(el => el.remove());
+  icElementById.forEach(el => el.remove());
+  icElementById.clear();
+  legElementByKey.clear();
+  activeFaultLegEls.clear();
   hideIcTooltip();
 
   const faceplate = document.getElementById('faceplate');
-  const fpRect = faceplate.getBoundingClientRect();
+  const fpRect = getCachedFaceplateRect();
+  if (!faceplate || !fpRect) return;
+
+  const frag = document.createDocumentFragment();
 
   state.ics.forEach(ic => {
     const geom = getSlotGeometry(ic.boardIdx, ic.startCol);
@@ -577,19 +702,23 @@ export function renderPlacedICs() {
         ? (geom.colCenters[p] - geom.viewportLeft)
         : (6 + p * ((geom.width - 12) / (IC_SPAN_COLS - 1)));
 
+      const topPin = 14 - p;
       const topLeg = document.createElement('div');
       topLeg.className = 'dip-pin-leg dip-pin-leg-top';
       topLeg.dataset.icId = ic.id;
-      topLeg.dataset.pin = String(14 - p);
+      topLeg.dataset.pin = String(topPin);
       topLeg.style.left = `${centerX}px`;
       chip.appendChild(topLeg);
+      legElementByKey.set(`${ic.id}:${topPin}`, topLeg);
 
+      const botPin = p + 1;
       const botLeg = document.createElement('div');
       botLeg.className = 'dip-pin-leg dip-pin-leg-bot';
       botLeg.dataset.icId = ic.id;
-      botLeg.dataset.pin = String(p + 1);
+      botLeg.dataset.pin = String(botPin);
       botLeg.style.left = `${centerX}px`;
       chip.appendChild(botLeg);
+      legElementByKey.set(`${ic.id}:${botPin}`, botLeg);
     }
 
     const removeBtn = chip.querySelector('.dip-remove-btn');
@@ -631,8 +760,10 @@ export function renderPlacedICs() {
       }
     });
 
-    faceplate.appendChild(chip);
+    icElementById.set(ic.id, chip);
+    frag.appendChild(chip);
   });
 
+  faceplate.appendChild(frag);
   updateIcPowerVisuals();
 }

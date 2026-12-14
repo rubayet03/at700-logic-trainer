@@ -6,7 +6,12 @@ import { state, generateId } from './state.js';
 import { pushSnapshot, captureCircuitSnapshot } from './history.js';
 import { evaluateCircuit } from './engine.js';
 import { scheduleAutosave } from './storage.js';
-import { registerSocketElement, highlightStrip } from './ui-breadboard.js';
+import {
+  registerSocketElement,
+  highlightStrip,
+  getCachedFaceplateRect,
+  getTerminalByUid
+} from './ui-breadboard.js';
 import { setStatus } from './ui-panel.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -16,6 +21,7 @@ const CURVE_ARC_STEPS = 32;
 
 let ignoreNextBoardClick = false;
 let activeEndpointDrag = null;
+let hadWireFaultClasses = false;
 
 function suppressNextDocumentClick() {
   ignoreNextBoardClick = true;
@@ -63,11 +69,15 @@ export function syncWireFaultVisuals() {
   const svg = document.getElementById('wire-layer');
   if (!svg) return;
 
+  const faults = state.faults || [];
+  if (faults.length === 0 && !state.focusedFaultId && !hadWireFaultClasses) {
+    return;
+  }
+
   const errorWireIds = new Set();
   const warningWireIds = new Set();
   const focusedWireIds = new Set();
 
-  const faults = state.faults || [];
   const activeFocusedFault = state.focusedFaultId
     ? faults.find(f => f.id === state.focusedFaultId) || null
     : null;
@@ -94,6 +104,8 @@ export function syncWireFaultVisuals() {
     g.classList.toggle('wire-fault-warning', isWarn);
     g.classList.toggle('is-fault-focused', Boolean(activeFocusedFault && focusedWireIds.has(wId)));
   });
+
+  hadWireFaultClasses = faults.length > 0 || Boolean(activeFocusedFault);
 }
 
 /**
@@ -304,8 +316,9 @@ function computeWireGeometry(x1, y1, x2, y2, bend) {
   return { visD, hitD, mx: mid.x, my: mid.y };
 }
 
-function applyWireGeometryToDom(geom, hitPath, visPath, faultPath, handleHit, handleVis) {
+function applyWireGeometryToDom(geom, hitPath, shadowPath, visPath, faultPath, handleHit, handleVis) {
   hitPath.setAttribute('d', geom.hitD);
+  if (shadowPath) shadowPath.setAttribute('d', geom.visD);
   visPath.setAttribute('d', geom.visD);
   if (faultPath) faultPath.setAttribute('d', geom.visD);
   handleHit.setAttribute('cx', geom.mx);
@@ -354,7 +367,15 @@ function isValidEndpointDropTarget(targetEl, drag) {
 
 function applyWireDomCoordinates(domRefs, x1, y1, x2, y2, bend) {
   const geom = computeWireGeometry(x1, y1, x2, y2, bend);
-  applyWireGeometryToDom(geom, domRefs.hitPath, domRefs.visPath, domRefs.faultPath, domRefs.bendHandleHit, domRefs.bendHandleVis);
+  applyWireGeometryToDom(
+    geom,
+    domRefs.hitPath,
+    domRefs.shadowPath,
+    domRefs.visPath,
+    domRefs.faultPath,
+    domRefs.bendHandleHit,
+    domRefs.bendHandleVis
+  );
   domRefs.cap1.setAttribute('cx', x1);
   domRefs.cap1.setAttribute('cy', y1);
   domRefs.cap2.setAttribute('cx', x2);
@@ -395,6 +416,10 @@ function createEndpointHandle(x, y, color, endpointKey) {
 function cleanupEndpointDrag(restoreGeometry = false) {
   if (!activeEndpointDrag) return;
   const drag = activeEndpointDrag;
+  if (drag.rafId) {
+    cancelAnimationFrame(drag.rafId);
+    drag.rafId = 0;
+  }
   window.removeEventListener('pointermove', handleEndpointPointerMove);
   window.removeEventListener('pointerup', handleEndpointPointerUp);
   window.removeEventListener('pointercancel', handleEndpointPointerCancel);
@@ -429,6 +454,49 @@ export function cancelEndpointDrag() {
   return true;
 }
 
+function flushEndpointDragFrame() {
+  const drag = activeEndpointDrag;
+  if (!drag) return;
+  drag.rafId = 0;
+
+  const fpRect = getCachedFaceplateRect();
+  if (!fpRect) return;
+  if (fpRect !== drag.fpRect) {
+    drag.fpRect = fpRect;
+    drag.targetCenterCache.clear();
+  }
+
+  const hitEl = document.elementFromPoint(drag.latestClientX, drag.latestClientY);
+  const targetEl = hitEl ? hitEl.closest('.bb-hole, .socket') : null;
+
+  let tipX;
+  let tipY;
+  if (isValidEndpointDropTarget(targetEl, drag)) {
+    drag.grabbedVis.classList.remove('is-invalid-drop');
+    setEndpointDropHighlight(targetEl);
+    let center = drag.targetCenterCache.get(targetEl);
+    if (!center) {
+      center = getElementCenterInFaceplate(targetEl, fpRect);
+      drag.targetCenterCache.set(targetEl, center);
+    }
+    tipX = center.x;
+    tipY = center.y;
+  } else {
+    clearEndpointDropHighlight();
+    const isOverSameOriginal = Boolean(targetEl && targetEl.dataset.uid === drag.origElId);
+    drag.grabbedVis.classList.toggle('is-invalid-drop', !isOverSameOriginal);
+    tipX = drag.latestClientX - fpRect.left;
+    tipY = drag.latestClientY - fpRect.top;
+  }
+
+  const zeroBend = { dx: 0, dy: 0 };
+  if (drag.endpointKey === 'from') {
+    applyWireDomCoordinates(drag.domRefs, tipX, tipY, drag.fixedX, drag.fixedY, zeroBend);
+  } else {
+    applyWireDomCoordinates(drag.domRefs, drag.fixedX, drag.fixedY, tipX, tipY, zeroBend);
+  }
+}
+
 function handleEndpointPointerMove(e) {
   const drag = activeEndpointDrag;
   if (!drag || e.pointerId !== drag.pointerId) return;
@@ -440,31 +508,10 @@ function handleEndpointPointerMove(e) {
     drag.movedPastThreshold = true;
   }
 
-  const fpRect = drag.faceplate.getBoundingClientRect();
-  const hitEl = document.elementFromPoint(e.clientX, e.clientY);
-  const targetEl = hitEl ? hitEl.closest('.bb-hole, .socket') : null;
-
-  let tipX;
-  let tipY;
-  if (isValidEndpointDropTarget(targetEl, drag)) {
-    drag.grabbedVis.classList.remove('is-invalid-drop');
-    setEndpointDropHighlight(targetEl);
-    const center = getElementCenterInFaceplate(targetEl, fpRect);
-    tipX = center.x;
-    tipY = center.y;
-  } else {
-    clearEndpointDropHighlight();
-    const isOverSameOriginal = Boolean(targetEl && targetEl.dataset.uid === drag.origElId);
-    drag.grabbedVis.classList.toggle('is-invalid-drop', !isOverSameOriginal);
-    tipX = e.clientX - fpRect.left;
-    tipY = e.clientY - fpRect.top;
-  }
-
-  const zeroBend = { dx: 0, dy: 0 };
-  if (drag.endpointKey === 'from') {
-    applyWireDomCoordinates(drag.domRefs, tipX, tipY, drag.fixedX, drag.fixedY, zeroBend);
-  } else {
-    applyWireDomCoordinates(drag.domRefs, drag.fixedX, drag.fixedY, tipX, tipY, zeroBend);
+  drag.latestClientX = e.clientX;
+  drag.latestClientY = e.clientY;
+  if (!drag.rafId) {
+    drag.rafId = requestAnimationFrame(flushEndpointDragFrame);
   }
 }
 
@@ -524,18 +571,29 @@ export function renderWires() {
   cancelEndpointDrag();
 
   const svg = document.getElementById('wire-layer');
-  const faceplate = document.getElementById('faceplate');
-  const fpRect = faceplate.getBoundingClientRect();
-  svg.innerHTML = '';
+  const fpRect = getCachedFaceplateRect();
+  if (!svg || !fpRect) return;
+  svg.textContent = '';
+  hadWireFaultClasses = false;
   syncRoutingLayerState();
 
-  state.wires.forEach(w => {
-    const elA = document.querySelector(`[data-uid="${w.fromElId}"]`);
-    const elB = document.querySelector(`[data-uid="${w.toElId}"]`);
-    if (!elA || !elB) return;
+  const centerCache = new Map();
+  const getCachedCenter = (uid) => {
+    let center = centerCache.get(uid);
+    if (center) return center;
+    const el = getTerminalByUid(uid);
+    if (!el) return null;
+    center = getElementCenterInFaceplate(el, fpRect);
+    centerCache.set(uid, center);
+    return center;
+  };
 
-    const p1 = getElementCenterInFaceplate(elA, fpRect);
-    const p2 = getElementCenterInFaceplate(elB, fpRect);
+  const frag = document.createDocumentFragment();
+
+  state.wires.forEach(w => {
+    const p1 = getCachedCenter(w.fromElId);
+    const p2 = getCachedCenter(w.toElId);
+    if (!p1 || !p2) return;
     const x1 = p1.x;
     const y1 = p1.y;
     const x2 = p2.x;
@@ -551,6 +609,11 @@ export function renderWires() {
     const hitPath = createSvgEl('path', {
       d: geom.hitD,
       class: 'jumper-wire-hit'
+    });
+
+    const shadowPath = createSvgEl('path', {
+      d: geom.visD,
+      class: 'jumper-wire-shadow'
     });
 
     const visPath = createSvgEl('path', {
@@ -612,6 +675,7 @@ export function renderWires() {
     const domRefs = {
       group: g,
       hitPath,
+      shadowPath,
       visPath,
       faultPath,
       cap1,
@@ -646,6 +710,9 @@ export function renderWires() {
           pointerId: e.pointerId,
           startX: e.clientX,
           startY: e.clientY,
+          latestClientX: e.clientX,
+          latestClientY: e.clientY,
+          rafId: 0,
           movedPastThreshold: false,
           wireObj: w,
           endpointKey,
@@ -661,7 +728,8 @@ export function renderWires() {
           preDragSnapshot: captureCircuitSnapshot(),
           domRefs,
           grabbedVis: handle.vis,
-          faceplate,
+          fpRect: getCachedFaceplateRect(),
+          targetCenterCache: new Map(),
           hoveredTargetEl: null,
           hoveredNodeId: null
         };
@@ -701,12 +769,25 @@ export function renderWires() {
       pushSnapshot();
       w.bend = { dx: 0, dy: 0 };
       const resetGeom = computeWireGeometry(x1, y1, x2, y2, w.bend);
-      applyWireGeometryToDom(resetGeom, hitPath, visPath, faultPath, handleHit, handleVis);
+      applyWireGeometryToDom(resetGeom, hitPath, shadowPath, visPath, faultPath, handleHit, handleVis);
       scheduleAutosave(state);
       setStatus('Wire bend reset.');
     });
 
     let activeDrag = null;
+
+    const flushBendFrame = () => {
+      if (!activeDrag) return;
+      activeDrag.rafId = 0;
+      const deltaX = activeDrag.latestClientX - activeDrag.startX;
+      const deltaY = activeDrag.latestClientY - activeDrag.startY;
+      w.bend = {
+        dx: activeDrag.startBendDx + deltaX,
+        dy: activeDrag.startBendDy + deltaY
+      };
+      const updatedGeom = computeWireGeometry(x1, y1, x2, y2, w.bend);
+      applyWireGeometryToDom(updatedGeom, hitPath, shadowPath, visPath, faultPath, handleHit, handleVis);
+    };
 
     handleWrap.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
@@ -721,6 +802,9 @@ export function renderWires() {
         pointerId: e.pointerId,
         startX: e.clientX,
         startY: e.clientY,
+        latestClientX: e.clientX,
+        latestClientY: e.clientY,
+        rafId: 0,
         startBendDx: w.bend?.dx || 0,
         startBendDy: w.bend?.dy || 0,
         preDragSnapshot: captureCircuitSnapshot(),
@@ -738,22 +822,28 @@ export function renderWires() {
         activeDrag.movedPastThreshold = true;
       }
 
-      w.bend = {
-        dx: activeDrag.startBendDx + deltaX,
-        dy: activeDrag.startBendDy + deltaY
-      };
-      const updatedGeom = computeWireGeometry(x1, y1, x2, y2, w.bend);
-      applyWireGeometryToDom(updatedGeom, hitPath, visPath, faultPath, handleHit, handleVis);
+      activeDrag.latestClientX = e.clientX;
+      activeDrag.latestClientY = e.clientY;
+      if (!activeDrag.rafId) {
+        activeDrag.rafId = requestAnimationFrame(flushBendFrame);
+      }
     });
 
     handleWrap.addEventListener('pointerup', (e) => {
       if (!activeDrag || e.pointerId !== activeDrag.pointerId) return;
+      if (activeDrag.rafId) {
+        cancelAnimationFrame(activeDrag.rafId);
+        activeDrag.rafId = 0;
+      }
       if (handleWrap.hasPointerCapture(e.pointerId)) {
         handleWrap.releasePointerCapture(e.pointerId);
       }
       g.classList.remove('is-bending');
 
       if (activeDrag.movedPastThreshold) {
+        activeDrag.latestClientX = e.clientX;
+        activeDrag.latestClientY = e.clientY;
+        flushBendFrame();
         pushSnapshot(activeDrag.preDragSnapshot);
         suppressNextDocumentClick();
         scheduleAutosave(state);
@@ -764,6 +854,10 @@ export function renderWires() {
 
     handleWrap.addEventListener('pointercancel', (e) => {
       if (!activeDrag || e.pointerId !== activeDrag.pointerId) return;
+      if (activeDrag.rafId) {
+        cancelAnimationFrame(activeDrag.rafId);
+        activeDrag.rafId = 0;
+      }
       if (handleWrap.hasPointerCapture(e.pointerId)) {
         handleWrap.releasePointerCapture(e.pointerId);
       }
@@ -771,11 +865,12 @@ export function renderWires() {
 
       w.bend = { dx: activeDrag.startBendDx, dy: activeDrag.startBendDy };
       const restoredGeom = computeWireGeometry(x1, y1, x2, y2, w.bend);
-      applyWireGeometryToDom(restoredGeom, hitPath, visPath, faultPath, handleHit, handleVis);
+      applyWireGeometryToDom(restoredGeom, hitPath, shadowPath, visPath, faultPath, handleHit, handleVis);
       activeDrag = null;
     });
 
     g.appendChild(hitPath);
+    g.appendChild(shadowPath);
     g.appendChild(visPath);
     g.appendChild(faultPath);
     g.appendChild(cap1);
@@ -783,8 +878,9 @@ export function renderWires() {
     g.appendChild(fromHandle.wrap);
     g.appendChild(toHandle.wrap);
     g.appendChild(handleWrap);
-    svg.appendChild(g);
+    frag.appendChild(g);
   });
 
+  svg.appendChild(frag);
   syncWireFaultVisuals();
 }

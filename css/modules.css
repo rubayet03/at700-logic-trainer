@@ -7,6 +7,7 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  contain: layout style paint;
 }
 
 .module-card-compact {
@@ -14,6 +15,7 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  contain: layout style paint;
 }
 
 .module-header {
@@ -63,7 +65,7 @@
   box-shadow: inset 0 2px 3px #000, 0 1px 1px rgba(255, 255, 255, 0.15);
   cursor: crosshair;
   position: relative;
-  transition: transform 0.08s ease, box-shadow 0.12s ease, border-color 0.12s ease;
+  transition: transform 0.08s ease, border-color 0.12s ease;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -196,7 +198,7 @@
   border: 2.5px solid #d4d4d8;
   box-shadow: 0 4px 6px rgba(0, 0, 0, 0.8), inset 0 2px 3px rgba(255, 255, 255, 0.45);
   cursor: pointer;
-  transition: transform 0.06s ease, box-shadow 0.06s ease;
+  transition: transform 0.06s ease;
 }
 
 .pulse-btn:active,
@@ -288,7 +290,7 @@
   height: 12px;
   border-radius: 50%;
   border: 1.5px solid #3f3f46;
-  transition: background-color 0.08s ease, box-shadow 0.08s ease;
+  transition: background-color 0.08s ease;
   position: relative;
 }
 
@@ -461,6 +463,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  contain: layout style paint;
 }
 
 .wire-color-bay-title {
@@ -495,7 +498,7 @@
   border: 1px solid rgba(217, 178, 59, 0.25);
   color: #a1a1aa;
   cursor: pointer;
-  transition: background-color 0.12s ease, border-color 0.12s ease, transform 0.1s ease, box-shadow 0.12s ease, color 0.12s ease;
+  transition: background-color 0.12s ease, border-color 0.12s ease, transform 0.1s ease, color 0.12s ease;
 }
 
 .wire-color-option:hover {
@@ -523,7 +526,7 @@
   border: 1px solid rgba(255, 255, 255, 0.2);
   box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.28), 0 1px 3px rgba(0, 0, 0, 0.7);
   flex-shrink: 0;
-  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  transition: transform 0.12s ease;
 }
 
 .wire-color-option.active .wire-color-btn {
@@ -693,6 +696,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
+  contain: layout style paint;
 }
 
 .ma-meter-svg {

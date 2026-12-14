@@ -61,6 +61,7 @@ body {
   align-items: center;
   justify-content: center;
   gap: 8px;
+  contain: layout style paint;
 }
 
 .toolbar-brand {
@@ -204,7 +205,7 @@ body {
   border-radius: 50%;
   background: #71717a;
   flex-shrink: 0;
-  transition: background-color 0.12s ease, box-shadow 0.12s ease;
+  transition: background-color 0.12s ease;
 }
 
 .tool-btn-probe.active {
@@ -254,6 +255,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  contain: layout style paint;
 }
 
 .status-main-row {
@@ -310,7 +312,7 @@ body {
   cursor: pointer;
   border: 1px solid transparent;
   background: rgba(24, 24, 27, 0.85);
-  transition: transform 0.1s ease, box-shadow 0.12s ease, background-color 0.12s ease, border-color 0.12s ease;
+  transition: transform 0.1s ease, background-color 0.12s ease, border-color 0.12s ease;
 }
 
 .fault-pill:hover {
@@ -594,5 +596,13 @@ body {
   }
   .deck-lower .deck-col-5 {
     grid-column: span 5 / span 5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
   }
 }

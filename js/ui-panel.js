@@ -28,6 +28,10 @@ let clockInterval = null;
 let hoveredFaultId = null;
 let pinnedFaultId = null;
 let lastFaultBarSignature = '';
+let lastShortCircuit = null;
+let lastProbeLedState = null;
+let lastMaValue = null;
+const lastDispLedStates = new Array(8).fill(null);
 
 function computeFaultsSignature(faults) {
   if (!faults || faults.length === 0) return '';
@@ -83,6 +87,7 @@ function renderFaultBar(faults) {
     hoveredFaultId = null;
     pinnedFaultId = null;
     state.focusedFaultId = null;
+    syncFaultFocusState();
     return;
   }
 
@@ -214,24 +219,63 @@ export function initLedDisplay() {
   }
 }
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const SEG_POINTS = [
+  ['a', '8,4 32,4 28,9 12,9'],
+  ['b', '33,5 36,29 31,27 29,10'],
+  ['c', '36,33 33,57 29,52 31,35'],
+  ['d', '12,53 28,53 32,58 8,58'],
+  ['e', '4,33 9,35 11,52 7,57'],
+  ['f', '7,5 11,10 9,27 4,29'],
+  ['g', '9,31 12,28 28,28 31,31 28,34 12,34']
+];
+const segNodesCache = new WeakMap();
+
+function ensure7SegNodes(svgEl) {
+  let cached = segNodesCache.get(svgEl);
+  if (cached) return cached;
+
+  svgEl.textContent = '';
+  const segs = {};
+  for (const [key, pts] of SEG_POINTS) {
+    const poly = document.createElementNS(SVG_NS, 'polygon');
+    poly.setAttribute('points', pts);
+    svgEl.appendChild(poly);
+    segs[key] = poly;
+  }
+  const dot = document.createElementNS(SVG_NS, 'circle');
+  dot.setAttribute('cx', '37');
+  dot.setAttribute('cy', '57');
+  dot.setAttribute('r', '2.5');
+  svgEl.appendChild(dot);
+
+  cached = { segs, dot, lastKey: '' };
+  segNodesCache.set(svgEl, cached);
+  return cached;
+}
+
 function render7SegDigit(svgEl, char, showDot = false) {
-  const active = new Set(SEG_MAP[char] || []);
+  if (!svgEl) return;
+  const cached = ensure7SegNodes(svgEl);
+  const key = `${char}|${showDot ? 1 : 0}`;
+  if (cached.lastKey === key) return;
+  cached.lastKey = key;
+
+  const active = SEG_MAP[char] || [];
   const onCol = '#ff2a2a';
   const offCol = '#271212';
 
-  svgEl.innerHTML = `
-    <polygon points="8,4 32,4 28,9 12,9" fill="${active.has('a') ? onCol : offCol}" />
-    <polygon points="33,5 36,29 31,27 29,10" fill="${active.has('b') ? onCol : offCol}" />
-    <polygon points="36,33 33,57 29,52 31,35" fill="${active.has('c') ? onCol : offCol}" />
-    <polygon points="12,53 28,53 32,58 8,58" fill="${active.has('d') ? onCol : offCol}" />
-    <polygon points="4,33 9,35 11,52 7,57" fill="${active.has('e') ? onCol : offCol}" />
-    <polygon points="7,5 11,10 9,27 4,29" fill="${active.has('f') ? onCol : offCol}" />
-    <polygon points="9,31 12,28 28,28 31,31 28,34 12,34" fill="${active.has('g') ? onCol : offCol}" />
-    <circle cx="37" cy="57" r="2.5" fill="${showDot ? onCol : offCol}" />
-  `;
+  for (const [segName] of SEG_POINTS) {
+    cached.segs[segName].setAttribute('fill', active.includes(segName) ? onCol : offCol);
+  }
+  cached.dot.setAttribute('fill', showDot ? onCol : offCol);
 }
 
 function updateLogicProbeDisplay(logicState) {
+  const effectiveState = state.powerOn ? logicState : 'OFF';
+  if (lastProbeLedState === effectiveState) return;
+  lastProbeLedState = effectiveState;
+
   const highLed = document.getElementById('probe-led-high');
   const openLed = document.getElementById('probe-led-open');
   const lowLed = document.getElementById('probe-led-low');
@@ -291,8 +335,14 @@ function updateDvmDisplay(logicState) {
  * Syncs panel hardware displays with the latest engine evaluation output.
  */
 export function applyEvaluationTelemetry(result) {
-  const scLed = document.getElementById('sc-led-pos5');
-  scLed.className = `led ${result.shortCircuit ? 'led-red-on' : 'led-red-off'}`;
+  const isShort = Boolean(result.shortCircuit);
+  if (lastShortCircuit !== isShort) {
+    lastShortCircuit = isShort;
+    const scLed = document.getElementById('sc-led-pos5');
+    if (scLed) {
+      scLed.className = `led ${isShort ? 'led-red-on' : 'led-red-off'}`;
+    }
+  }
 
   const statusEl = document.getElementById('status-text');
   if (result.reversedPowerFault) {
@@ -318,23 +368,32 @@ export function applyEvaluationTelemetry(result) {
   }
 
   result.ledStates.forEach((isOn, i) => {
+    const val = Boolean(isOn);
+    if (lastDispLedStates[i] === val) return;
+    lastDispLedStates[i] = val;
     const ledEl = document.getElementById(`disp-led-${i}`);
     if (ledEl) {
-      ledEl.className = `led ${isOn ? 'led-red-on' : 'led-red-off'}`;
+      ledEl.className = `led ${val ? 'led-red-on' : 'led-red-off'}`;
     }
   });
 
   updateLogicProbeDisplay(result.probeState);
   updateDvmDisplay(result.dvmState);
 
-  document.getElementById('ma-readout').textContent = `${result.currentMa} mA`;
-  const angle = -48 + (result.currentMa / 100) * 96;
-  document.getElementById('ma-needle').setAttribute('transform', `rotate(${angle} 60 64)`);
+  if (lastMaValue !== result.currentMa) {
+    lastMaValue = result.currentMa;
+    document.getElementById('ma-readout').textContent = `${result.currentMa} mA`;
+    const angle = -48 + (result.currentMa / 100) * 96;
+    document.getElementById('ma-needle').setAttribute('transform', `rotate(${angle} 60 64)`);
+  }
 
   updateIcPowerVisuals();
-  renderFaultBar(result.faults || []);
-  syncWireFaultVisuals();
-  updateFaultVisuals();
+  if (document.getElementById('fault-bar')) {
+    renderFaultBar(result.faults || []);
+  } else {
+    syncWireFaultVisuals();
+    updateFaultVisuals();
+  }
 }
 
 /**
